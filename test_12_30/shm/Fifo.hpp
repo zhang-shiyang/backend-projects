@@ -43,7 +43,7 @@ public:
         }
         else
         {
-            ERR_EXIT("unlink");
+            std::cout << "remove fifo " << _fifoname << " failed" << std::endl;
         }
     }
 
@@ -96,14 +96,16 @@ public:
         printf("尝试唤醒: %d\n", n);
     }
 
-    void Wait()
+    bool Wait()
     {
         char c;
-        int number = read(_rd, &c, 1);
+        int number = read(_fd, &c, 1);
         if(number>0)
         {
             printf("醒来: %d\n", number);
+            return true;
         }
+        return false;
     }
 
     void Close()

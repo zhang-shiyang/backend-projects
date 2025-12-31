@@ -8,7 +8,7 @@
 #include <sys/ipc.h>
 #include <sys/shm.h>
 #include <unistd.h>
-#include"Comm.hpp"
+#include "Comm.hpp"
 
 const int gdefaultid = -1;
 const int gsize = 4096;
@@ -72,7 +72,7 @@ private:
         if (_usertype == CREATER)
         {
             int n = shmctl(_shmid, IPC_RMID, nullptr);
-            if (n > 0)
+            if (n == 0)
             {
                 printf("shmctl delete shm: %d success!\n", _shmid);
             }
@@ -85,10 +85,7 @@ private:
 
 public:
     Shm(const std::string &pathname, int projid, const std::string &usertype)
-        : _shmid(gdefaultid)
-        , _size(gsize)
-        , _start_mem(nullptr)
-        , _usertype(usertype)
+        : _shmid(gdefaultid), _size(gsize), _start_mem(nullptr), _usertype(usertype)
     {
         _key = ftok(pathname.c_str(), projid);
         if (_key < 0)
@@ -109,7 +106,6 @@ public:
 
     ~Shm()
     {
-        std::cout << _usertype << std::endl;
         if (_usertype == CREATER)
             Destroy();
     }
