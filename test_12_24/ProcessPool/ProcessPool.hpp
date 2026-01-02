@@ -81,6 +81,7 @@ public:
         // _channels.push_back(std::move(c));
     }
 
+    // 负载均衡的三种方案: 轮询、随机、channel添加负载指标
     // 管道轮询
     Channel &Select()
     {
@@ -211,10 +212,6 @@ public:
                 sleep(1);
                 // 子进程
                 // 让子进程关闭自己继承下来的，他的哥哥进程的w端关闭就行了
-                std::cout << "###########################" << "第" << i << "次" << std::endl;
-                _cm.PrintChannel();
-                std::cout << "############################" << std::endl;
-
                 _cm.CloseAll();
                 // 3.关闭不需要的文件描述符(父写子读)
                 close(pipefd[1]);

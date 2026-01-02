@@ -36,7 +36,8 @@ public:
         _tasks.push_back(t);
     }
 
-    int Code()
+    // 任务码
+    int Code() 
     {
         return rand() % _tasks.size();
     }

@@ -9,7 +9,7 @@ int main()
     pp.Start();
 
     // 3. 自动派发任务
-    int cnt = 10;
+    int cnt = 5;
     while(cnt--)
     {
         pp.Run();
@@ -18,5 +18,6 @@ int main()
 
     // 4. 回收, 结束进程池
     pp.Stop();
+    
     return 0;
 }
