@@ -105,8 +105,10 @@ void handler(int sig)
 int main()
 {
     signal(SIGSEGV, SIG_DFL);
+    printf("aaa");
     int *p = NULL;
     *p = 100;
     while (1);
     return 0;
 }
+
