@@ -3,8 +3,84 @@
 #include <sys/types.h>
 #include <pthread.h>
 // #include<thread> // C++
-#include<string.h>
-#include<vector>
+#include <string.h>
+#include <vector>
+#include<signal.h>
+#include<sys/wait.h>
+
+
+// 共享同一块内存空间
+int *p = nullptr;
+
+void *threadrun(void *args)
+{
+    int a = 123;
+    p = &a;
+    while(true)
+    {
+        sleep(1);
+    }
+}
+
+int main()
+{
+    pthread_t tid;
+    pthread_create(&tid, nullptr, threadrun, nullptr);
+
+    while(true)
+    {
+        std::cout << "*p: " << *p << std::endl;
+    }
+
+    pthread_join(tid, nullptr);
+    return 0;
+}
+
+// // 进程间通信
+// #define STACK_SIZE (1024*1024)
+// static int child_func(void* arg)
+// {
+//     while(true)
+//     {
+//         printf("Child process: PID = %d\n", getpid());
+//         sleep(1);
+//     }
+//     return 0;
+// }
+
+// int main()
+// {
+//     char *stack = (char *)malloc(STACK_SIZE);
+//     if(stack==NULL)
+//     {
+//         perror("malloc");
+//         exit(EXIT_FAILURE);
+//     }
+
+//     // 使用clone创建子进程
+//     pid_t pid = clone(child_func, stack + STACK_SIZE, CLONE_VM | SIGCHLD, NULL);
+//     if(pid==-1)
+//     {
+//         perror("clone");
+//         free(stack);
+//         exit(EXIT_FAILURE);
+//     }
+
+//     printf("Parent process: PID=%d,Child PID=%d\n", getpid(), pid);
+
+//     // 等待子进程结束
+//     if(waitpid(pid,NULL,0)==-1)
+//     {
+//         perror("waitpid");
+//         free(stack);
+//         exit(EXIT_FAILURE);
+//     }
+
+//     free(stack);
+//     return 0;
+// }
+
+
 
 // 1. main函数结束，代表主线程结束，一般也代表进程结束
 // 2. 新线程对应的入口函数，运行结束，代表当前线程运行结束
@@ -20,73 +96,85 @@
 // 分离操作
 // 如果线程被设置为分离状态，不需要进行join，join会失败！！
 
+// // 创建多线程
+// const int num = 10;
 
-// 创建多线程
-const int num = 10;
+// void* routine(void* args)
+// {
+//     sleep(1);
+//     std::string name = static_cast<const char *>(args);
+//     delete (char *)args;
 
-void* routine(void* args)
-{
-    sleep(1);
-    std::string name = static_cast<const char *>(args);
-    delete (char *)args;
+//     int cnt = 5;
+//     while(cnt--)
+//     {
+//         std::cout << "新线程名字" << name << std::endl;
+//         sleep(1);
+//     }
+//     return nullptr;
+// }
 
-    int cnt = 5;
-    while(cnt--)
-    {
-        std::cout << "新线程名字" << name << std::endl;
-        sleep(1);
-    }
-    return nullptr;
-}
+// int main()
+// {
+//     std::vector<pthread_t> tids;
+//     for (int i = 0; i < num;i++)
+//     {
+//         pthread_t tid;
+//         char *id = new char[64];
+//         snprintf(id, 64, "thread-%d", i);
+//         int n = pthread_create(&tid, nullptr, routine, id);
+//         if(n==0)
+//             tids.emplace_back(tid);
+//         else
+//             continue;
+//     }
 
-int main()
-{
-    std::vector<pthread_t> tids;
-    for (int i = 0; i < num;i++)
-    {
-        pthread_t tid;
-        char *id = new char[64];
-        snprintf(id, 64, "thread-%d", i);
-        int n = pthread_create(&tid, nullptr, routine, id);
-        if(n==0)
-            tids.emplace_back(tid);
-        else
-            continue;
-    }
+//     for (int i = 0;i<num;i++)
+//     {
+//         // 一个一个的等待
+//         int n = pthread_join(tids[i], nullptr);
+//         if(n==0)
+//         {
+//             std::cout << "等待新线程成功" << std::endl;
+//         }
+//     }
 
-    for (int i = 0;i<num;i++)
-    {
-        // 一个一个的等待
-        int n = pthread_join(tids[i], nullptr);
-        if(n==0)
-        {
-            std::cout << "等待新线程成功" << std::endl;
-        }
-    }
-    
-    return 0;
-}
+//     return 0;
+// }
 
+// // 当线程的参数是类的对象
 // class Task
 // {
 // public:
-//     Task(int a,int b)
-//     :_a(a)
-//     ,_b(b)
-//     {}
+//     Task(int a, int b) : _a(a), _b(b) {}
+//     int Execute() { return _a + _b; }
+//     ~Task() {}
 
-//     int Execute()
-//     {
-//         return _a + _b;
-//     }
-
-//     ~Task()
-//     {}
-
-// private: 
+// private:
 //     int _a;
 //     int _b;
 // };
+
+// class Result
+// {
+// public:
+//     Result(int result) : _result(result) {}
+//     int GetResult() { return _result; }
+//     ~Result() {}
+
+// private:
+//     int _result;
+// };
+
+// void *routine(void *args)
+// {
+//     Task *t = static_cast<Task *>(args);
+//     Result *res = new Result(t->Execute());
+//     return res;
+//     // pthread_exit(res);
+// }
+
+
 
 // 线程终止的问题
 // 1. 线程的入口函数, 进行return就是线程终止
@@ -129,8 +217,6 @@ int main()
 //     }
 // }
 
-
-
 // // 获取线程的ID与名字
 // int flag = 100;
 
@@ -172,7 +258,7 @@ int main()
 //     int cnt = 5;
 //     while(cnt)
 //     {
-//         std::cout << "我是main线程, 我的名字: main thread" << " 我的ID: " 
+//         std::cout << "我是main线程, 我的名字: main thread" << " 我的ID: "
 //         << FormatID(pthread_self()) << " 我的flag: " << flag << std::endl;
 //         cnt--;
 //     }
@@ -183,8 +269,6 @@ int main()
 
 //     return 0;
 // }
-
-
 
 // C++中的线程使用:
 // void hello()
@@ -198,7 +282,7 @@ int main()
 
 // int main()
 // {
-//     std::thread t(hello); 
+//     std::thread t(hello);
 //     while (true)
 //     {
 //         std::cout << "我是主线程..." << ", pid" << getpid() << std::endl;
