@@ -35,6 +35,7 @@ public:
                 _psleep_num--;
             }
 
+            // 队列一定有空间
             _q.push(in);
 
             if (_csleep_num > 0)
@@ -58,6 +59,7 @@ public:
                 _csleep_num--;
             }
 
+            // 队列一定有数据
             data = _q.front();
             _q.pop();
 

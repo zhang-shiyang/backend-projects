@@ -31,7 +31,6 @@ void *route(void *arg) // 线程处理函数: 多线程抢票
     {
         {
             LockGuard guard(*(td->lockp)); // 自动给锁加锁解锁
-
             if (ticket > 0)
             {
                 usleep(1000);
