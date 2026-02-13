@@ -4,7 +4,12 @@
 #include <cstdio>
 #include <string>
 #include <filesystem> // C++17 文件系统库
-#include <fstream>
+#include <fstream> // ifstream ofstream  文件IO
+#include <sstream> // stringstream  字符串流
+#include <memory> // 智能指针
+#include <ctime>
+#include <sys/types.h>
+#include <unistd.h>
 #include "Mutex.hpp"
 
 namespace LogModule
@@ -48,7 +53,7 @@ namespace LogModule
         {
             {
                 LockGuard lockguard(_mutex);
-                if (std::filesystem::exists(_path)) // 检查路径是否存在
+                if (std::filesystem::exists(_path)) // 如果路径已经存在
                 {
                     return; // 跳过创建步骤
                 }
@@ -69,8 +74,8 @@ namespace LogModule
             {
                 LockGuard lockguard(_mutex);
                 std::string filename = _path + (_path.back() == '/' ? "" : "/") + _file;
-                std::ofstream out(filename, std::ios::app); // 以追加模式打开一个文件用于写入
-                if (!out.is_open())                         // 检查文件流是否被打开
+                std::ofstream out(filename, std::ios::app); // 用追加写入的方式打开文件
+                if (!out.is_open())                         // 如果文件流没被打开
                 {
                     return; // 跳过写文件操作
                 }
@@ -87,7 +92,6 @@ namespace LogModule
         std::string _file; // 日志文件
         Mutex _mutex;
     };
-
 
     enum class LogLevel // 枚举类: 日志等级
     {
@@ -112,6 +116,8 @@ namespace LogModule
             return "ERROR";
         case LogLevel::FATAL:
             return "FATAL";
+        default:
+            return "UNKNOWN";
         }
     }
 
@@ -137,7 +143,7 @@ namespace LogModule
     public:
         Logger()
         {
-            EnableConsoleLogStrategy();
+            EnableConsoleLogStrategy(); // 构造函数采用“显示器”日志刷新策略
         }
 
         void EnableFileLogStrategy() // 启用 “文件日志刷新策略”
@@ -150,7 +156,67 @@ namespace LogModule
             _fflush_strategy = std::make_unique<ConsoleLogStrategy>();
         }
 
+        class LogMessage // // 构建一条完整的日志消息
+        {
+        public:
+            LogMessage(LogLevel &level, std::string &src_name, int line_number, Logger &logger)
+                : _curr_time(GetTimeStamp()), _level(level), _pid(getpid()), _src_name(src_name), _line_number(line_number), _logger(logger)
+            {
+                // 日志的左边部分，固定
+                std::stringstream ss;
+                ss << "[" << _curr_time << "] "
+                   << "[" << LevelStr(_level) << "] "
+                   << "[" << _pid << "] "
+                   << "[" << _src_name << "] "
+                   << "[" << _line_number << "] "
+                   << "- ";
+                _loginfo = ss.str();
+            }
+
+            template <typename T>
+            LogMessage &operator<<(const T &info) // <<重载
+            {
+                // 日志的右边部分，可变
+                std::stringstream ss;
+                ss << info;
+                _loginfo += ss.str();
+                return *this;
+            }
+
+            ~LogMessage()
+            {
+                if (_logger._fflush_strategy) // 检查刷新策略是否有效（非空指针）
+                {
+                    _logger._fflush_strategy->SyncLog(_loginfo); // 调用刷新策略的SyncLog方法，输出完整日志
+                }
+            }
+
+        private:
+            std::string _curr_time; // 当前时间
+            LogLevel _level;        // 日志等级
+            pid_t _pid;             // 进程ID
+            std::string _src_name;  // 源码文件名
+            int _line_number;       // 代码行号
+            std::string _loginfo;   // 完整日志信息
+            Logger &_logger;        // 外部Logger对象
+        };
+
+        LogMessage operator()(LogLevel level, std::string name, int line) // 仿函数
+        {
+            return LogMessage(level, name, line, *this); //  *this：当前Logger对象的自身引用
+        }
+
+        ~Logger() {}
+
     private:
         std::unique_ptr<LogStrategy> _fflush_strategy; // 独占式所有权+自动内存释放
-    }
+    };
+
+    // 全局日志对象
+    Logger logger;
+
+// 宏，简化用户操作
+#define LOG(level) logger(level, __FILE__, __LINE__)
+#define Enable_Console_Log_Strategy() logger.EnableConsoleLogStrategy()
+#define Enable_File_Log_Strategy() logger.EnableFileLogStrategy()
 }
