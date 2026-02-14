@@ -29,16 +29,21 @@ namespace ThreadPoolModule
             {
                 // 创建num个线程
                 // Lambda表达式: 调用当前ThreadPool对象的HandlerTask()
-                _threads.emplace_back([&this]()
+                _threads.emplace_back([this]()
                                       { HandlerTask(); });
             }
         }
 
-        void Start() // 启动全部线程
+        void Start() // 启动线程池中所有线程
         {
+            if(_isrunning) // 线程池如果已运行直接返回
+                return;
+
+            _isrunning = true; 
             for (auto &thread : _threads)
             {
                 thread.Start();
+                LOG(LogLevel::INFO) << "start new thread success: " << thread.Name();
             }
         }
 
@@ -49,21 +54,19 @@ namespace ThreadPoolModule
 
             while (true) 
             {
-                sleep(1);
-                LOG(LogLevel::DEBUG) << name << " is running ";
-                // T t; // 取出任务
-                // {
-                //     LockGuard lockguard(_mutex);
-                //     while (_taskq.empty())
-                //     {
-                //         _cond.Wait(_mutex); // 无任务时阻塞,释放_mutex,等待条件变量唤醒
-                //     }
+                T t; 
+                {
+                    LockGuard lockguard(_mutex);
+                    while (_taskq.empty())
+                    {
+                        _cond.Wait(_mutex); // 无任务时阻塞, 释放_mutex, 等待条件变量唤醒
+                    }
 
-                //     // 一定有任务
-                //     t = _taskq.front(); // 拷贝任务到线程私有变量t
-                //     _taskq.pop();       // 从队列移除任务
-                // }
-                // t(); // 执行任务
+                    // 一定有任务
+                    t = _taskq.front(); // 获取任务, 任务已经是线程私有的了！！！
+                    _taskq.pop();       
+                }
+                t(); // 处理任务
             }
         }
 
@@ -72,10 +75,13 @@ namespace ThreadPoolModule
         }
 
     private:
-        std::vector<Thread> _threads; // 线程池的工作线程数组
-        int _num;                     // 线程池的线程数量
+        std::vector<Thread> _threads; // 线程池线程数组
+        int _num;                     // 线程池线程数量
         std::queue<T> _taskq;         // 任务队列
-        Cond _cond;
-        Mutex _mutex;
+        Cond _cond; // 条件变量
+        Mutex _mutex; // 互斥锁
+
+        bool _isrunning; // 线程池运行状态
+        int _sleepernum; // 休眠线程数
     };
 }

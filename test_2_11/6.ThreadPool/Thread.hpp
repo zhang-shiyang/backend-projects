@@ -112,6 +112,11 @@ namespace ThreadModule
             }
         }
 
+        std::string Name()
+        {
+            return _name;
+        }
+        
         ~Thread() {}
 
     private:
