@@ -1,4 +1,4 @@
-log_test:Main.cc
+threadpool:Main.cc
 	g++ -o $@ $^ -std=c++17 -lpthread
 .PHONY:clean
 clean:
