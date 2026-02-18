@@ -1,10 +1,9 @@
 #include"Thread.hpp"
 #include<unistd.h>
 
-using namespace ThreadModlue;
+using namespace ThreadModule;
 
-// 传递对象
-class ThreadData
+class ThreadData // 线程数据
 {
 public:
     pthread_t tid;
@@ -23,13 +22,10 @@ void Count(ThreadData td)
 int main()
 {
     ThreadData td;
-    Thread<ThreadData> t(Count, td);
+    Thread<ThreadData> t(Count, td); // 传递类对象
     t.Start();
-    t.Detach();
-    sleep(5);
-
+    // t.Detach();
     t.Stop();
-    sleep(5);
     t.Join();
 
     return 0;
