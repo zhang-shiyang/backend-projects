@@ -17,12 +17,12 @@ public:
         _ip = inet_ntoa(_addr.sin_addr); // IP转点分十进制字符串
     }
 
-    std::string IP() { return _ip; } // 获取主机格式IP
+    std::string Ip() { return _ip; } // 获取主机格式IP
     uint16_t Port() { return _port; }  // 获取主机格式端口
 
     ~InetAddr(){}
 private:
     struct sockaddr_in _addr; // 原始 IPv4 地址结构体
-    std::string _ip; // 点分十进制 IP 字符串
+    std::string _ip; // 点分十进制IP
     uint16_t _port; // 主机字节序端口
 };

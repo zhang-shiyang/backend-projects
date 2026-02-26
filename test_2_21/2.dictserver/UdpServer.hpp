@@ -13,7 +13,7 @@
 
 using namespace LogModule;
 
-using func_t = std::function<std::string(const std::string &)>;
+using func_t = std::function<std::string(const std::string &, InetAddr &)>;
 
 const int defaultfd = -1;
 
@@ -72,8 +72,8 @@ public:
                 InetAddr client(peer); // 解析客户端地址
                 buffer[s] = 0;
 
-                LOG(LogLevel::INFO) << "[" << client.IP() << ":" << client.Port() << "] " << buffer;
-                std::string result = _func(buffer); // 处理客户端消息
+                LOG(LogLevel::INFO) << "[" << client.Ip() << ":" << client.Port() << "] " << buffer;
+                std::string result = _func(buffer,client); // 处理客户端消息
                 // 2. 回传处理结果给客户端
                 sendto(_sockfd, result.c_str(), result.size(), 0, (struct sockaddr *)&peer, len);
             }
