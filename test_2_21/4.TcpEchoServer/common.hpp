@@ -13,4 +13,11 @@ enum ExitCode
     FORK_ERR
 };
 
-class 
+class NoCopy
+{
+public:
+    NoCopy(){}
+    ~NoCopy(){}
+    NoCopy(const NoCopy &) = delete;
+    const NoCopy &operator=(const NoCopy &) = delete;
+};
