@@ -8,6 +8,7 @@
 #include <sys/socket.h> // socket 操作
 #include <arpa/inet.h>  // 通用地址结构体
 #include <netinet/in.h> // IPv4地址结构体
+#include <sys/wait.h>
 
 // / 程序退出状态码枚举
 enum ExitCode

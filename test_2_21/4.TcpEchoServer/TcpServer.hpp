@@ -44,6 +44,15 @@ public:
             exit(BIND_ERR);
         }
         LOG(LogLevel::INFO) << "bind success: " << _listensockfd;
+
+        // 3. 设置socket状态为listen
+        n = listen(_listensockfd, backlog);
+        if(n<0)
+        {
+            LOG(LogLevel::FATAL) << "listen error";
+            exit(LISTEN_ERR);
+        }
+        LOG(LogLevel::INFO) << "listen success: " << _listensockfd;
     }
 
     class ThreadData
@@ -127,9 +136,36 @@ public:
             LOG(LogLevel::INFO) << "accept success, peer addr: " << addr.StringAddr();
 
             // version2: 多线程版本
-            ThreadData *td = new ThreadData(sockfd, addr, this);
-            pthread_t tid;
-            pthread_create(&tid, nullptr, Routine, td);
+            // ThreadData *td = new ThreadData(sockfd, addr, this);
+            // pthread_t tid;
+            // pthread_create(&tid, nullptr, Routine, td);
+
+            // version1: 多进程版本
+            pid_t id = fork();
+            if(id<0)
+            {
+                LOG(LogLevel::FATAL) << "fork error";
+                exit(FORK_ERR);
+            }
+            else if(id==0)
+            {
+                // 子进程
+                // 我们不想让子进程访问listensock！
+                close(_listensockfd);
+                if(fork()>0) // 再次fork, 子进程退出
+                    exit(OK);
+
+                Service(sockfd, addr); // 孙子进程, 孤儿进程: 系统回收
+                exit(OK);
+            }
+            else 
+            {
+                // 父进程
+                close(sockfd);
+
+                // 等待子进程
+                pid_t rid = waitpid(id, nullptr, 0);
+            }
         }
         _isrunning = false;
     }
