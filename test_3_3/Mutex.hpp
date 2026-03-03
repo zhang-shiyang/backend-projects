@@ -1,0 +1,61 @@
+#pragma once
+#include <iostream>
+#include <pthread.h>
+
+namespace MutexModule
+{
+    class Mutex
+    {
+    public:
+        // 初始化互斥锁
+        Mutex()
+        {
+            pthread_mutex_init(&_mutex, nullptr);
+        }
+
+        // 加锁
+        void Lock()
+        {
+            int n = pthread_mutex_lock(&_mutex); // 阻塞加锁
+        }
+
+        // 解锁
+        void Unlock()
+        {
+            int n = pthread_mutex_unlock(&_mutex); // 释放锁
+        }
+
+        // 获取锁原生指针
+        pthread_mutex_t *Get()
+        {
+            return &_mutex;
+        }
+
+        ~Mutex()
+        {
+            pthread_mutex_destroy(&_mutex); // 销毁互斥锁
+        }
+
+    private:
+        pthread_mutex_t _mutex; // 原生互斥锁对象
+    };
+
+    class LockGuard // 锁守卫(RAII)
+    {
+    public:
+        // 自动加锁
+        LockGuard(Mutex &mutex) : _mutex(mutex)
+        {
+            _mutex.Lock();
+        }
+
+        // 自动解锁
+        ~LockGuard()
+        {
+            _mutex.Unlock();
+        }
+
+    private:
+        Mutex &_mutex; // 关联的互斥锁
+    };
+}
