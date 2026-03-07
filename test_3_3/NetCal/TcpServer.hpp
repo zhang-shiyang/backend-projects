@@ -9,3 +9,12 @@
 
 using namespace SocketModule;
 using namespace LogModule;
+
+using ioservice_t = std::function<void(std::shared_ptr<Socket> &sock, InetAddr &client)>;
+
+class TcpServer
+{
+
+private:
+    
+};
