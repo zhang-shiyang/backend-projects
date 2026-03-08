@@ -16,5 +16,5 @@ class TcpServer
 {
 
 private:
-    
+    uint16_t _port;
 };
