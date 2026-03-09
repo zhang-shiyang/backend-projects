@@ -5,6 +5,8 @@
 class InetAddr
 {
 public:
+    InetAddr() {}
+
     // 网络→主机
     InetAddr(struct sockaddr_in &addr)
         : _addr(addr)
