@@ -12,6 +12,9 @@ using namespace LogModule;
 
 using ioservice_t = std::function<void(std::shared_ptr<Socket> &sock, InetAddr &client)>;
 
+// 主要解决：连接的问题，IO通信的问题
+// 细节: TcpServer,需不需要关心自己未来传递的信息是什么？不需要关心！！
+// 网络版本的计算器，长服务
 class TcpServer
 {
 public:
