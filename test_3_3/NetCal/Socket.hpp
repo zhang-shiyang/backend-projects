@@ -116,7 +116,25 @@ namespace SocketModule
                 return nullptr;
             }
             client->SetAddr(peer);
-            return std::make_shared<TcpServer>(fd);
+            return std::make_shared<TcpSocket>(fd);
+        }
+
+        int Recv(std::string* out) override
+        {
+            // 流示读取
+            char buffer[1024];
+            ssize_t n = ::recv(_sockfd, buffer, sizeof(buffer) - 1, 0);
+            if(n>0)
+            {
+                buffer[n] = 0;
+                *out += buffer;
+            }
+            return n;
+        }
+
+        int Send(const std::string& message) override
+        {
+            return send(_sockfd, message.c_str(), message.size(), 0);
         }
 
         // 关闭socket
