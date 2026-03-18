@@ -157,11 +157,68 @@ public:
     bool Decode(std::string &buffer, std::string *package)
     {
         ssize_t pos = buffer.find(sep);
+        if(pos==std::string::npos)
+            return false;
+        std::string package_len_str = buffer.substr(0, pos); // "50"   截取pos个字符
+        int package_len_int = std::stoi(package_len_str); // 50
+        int target_len = package_len_str.size() + package_len_int + 2 * sep.size();
+        if(buffer.size()<target_len)
+            return false;
+            
+        // buffer至少有一个完整的报文
+        *package = buffer.substr(pos + sep.size(), package_len_int); // 截取50个字符
+        buffer.erase(0, target_len); // 删除target_len个字符
+        return true;
     }
 
+    //获取客户端请求
     void GetRequest(std::shared_ptr<Socket> &sock, InetAddr &client)
-    {
-    }
+    {   
+        // 读取
+        std::string buffer_queue;
+        while(true)
+        {
+            int n = sock->Recv(&buffer_queue);
+            if(n>0)
+            {
+                std::string json_package;
+                // 1. 解析报文，提取完整的json请求，如果不完整，就让服务器继续读取
+                bool ret = Decode(buffer_queue, &json_package);
+                if(!ret)
+                    continue;
+                // {"x": 10, "y" : 20, "oper" : '+'}
+                // 2. 请求json串，反序列化
+                Request req;
+                bool ok = req.Deserialize(json_package);
+                if(!ok)
+                    continue;
+                // 3. 我一定得到了一个内部属性已经被设置了的req了
+                // 通过req->resp，不就是要完成计算功能嘛！！业务
+                Response resp = _func(req);
+
+                // 4. 序列化
+                std::string json_str = resp.Serialize();
+
+                // 5. 添加自定义长度
+                std::string send_str = Encode(json_str); // 携带长度的应答报文了"len\r\n{result:XXX, code:XX}\r\n"
+
+                // 6. 直接发送
+                sock->Send(send_str);
+            }
+            else if(n==0)
+            {
+                LOG(LogLevel::INFO) << "client:" << client.StringAddr() << "Quit!";
+                break;
+            }
+            else 
+            {
+                LOG(LogLevel::WARNING) << "client:" << client.StringAddr() << ", recv error";
+                break;
+            }
+        }
+    }   
+
+    ~Protocal() {}
 
 private:
     // 因为我们用的是多进程

@@ -1,19 +1,19 @@
 #pragma once
 #include "Common.hpp"
 
-// IPv4地址转换封装类
+// 网络上统一用大端
+
 class InetAddr
 {
 public:
     InetAddr() {}
-
     // 网络→主机
     InetAddr(struct sockaddr_in &addr)
         : _addr(addr)
     {
-        _port = ntohs(_addr.sin_port); // 网络端口转主机
+        _port = ntohs(_addr.sin_port); // 端口转主机
         char ipbuffer[64];
-        inet_ntop(AF_INET, &_addr.sin_addr, ipbuffer, sizeof(ipbuffer)); // 网络IP转点分十进制
+        inet_ntop(AF_INET, &_addr.sin_addr, ipbuffer, sizeof(ipbuffer)); // IP转主机
         _ip = ipbuffer;
     }
 
@@ -73,7 +73,7 @@ public:
     ~InetAddr() {}
 
 private:
-    struct sockaddr_in _addr; // IPv4网络地址结构体
-    std::string _ip;          // 主机IP(点分十进制)
+    struct sockaddr_in _addr; // IPv4网络地址
+    std::string _ip;          // 主机IP
     uint16_t _port;           // 主机端口
 };
