@@ -1,10 +1,12 @@
-.PHONY:all
-all:tcpclient tcpserver
+# .PHONY:all
+# all:test
 
-tcpclient:TcpClient.cc
+# tcpclient:TcpClient.cc
+# 	g++ -o $@ $^ -std=c++17
+# tcpserver:TcpServer.cc
+# 	g++ -o $@ $^ -std=c++17 -lpthread
+test:test.cpp
 	g++ -o $@ $^ -std=c++17
-tcpserver:TcpServer.cc
-	g++ -o $@ $^ -std=c++17 -lpthread
 
 .PHONY:clean
 clean:
