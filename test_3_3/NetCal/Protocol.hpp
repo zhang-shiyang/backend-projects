@@ -16,38 +16,31 @@ using namespace SocketModule;
 //  50
 //  {"x": 10, "y" : 20, "oper" : '+'}
 
+// 请求类(客户端发给服务端)
 class Request
 {
 public:
     Request() {}
-    Request(int x, int y, char oper)
-        : _x(x),
-          _y(y),
-          _oper(oper)
-    {
-    }
+    Request(int x, int y, char oper) : _x(x), _y(y), _oper(oper) {}
 
+    // 序列化: 将参数转换为JSON字符串
     std::string Serialize()
     {
-        // _x=10 _y=20 _oper='+'
-        // "10" "20" "+" : 用空格作为分隔符
         Json::Value root;
         root["x"] = _x;
         root["y"] = _y;
         root["oper"] = _oper;
-
         Json::FastWriter writer;
         std::string s = writer.write(root);
         return s;
     }
 
-    // {"x": 10, "y" : 20, "oper" : '+'}
+    // 反序列化: 将接收的JSON字符串解析为参数
     bool Deserialize(std::string &in)
     {
-        // "10" "20" "+" -> 以空格作为分隔符 -> 10 20 '+'
         Json::Value root;
         Json::Reader reader;
-        bool ok = reader.parse(in, root);
+        bool ok = reader.parse(in, root); // 解析JSON
         if (ok)
         {
             _x = root["x"].asInt();
@@ -69,17 +62,14 @@ private:
     char _oper;
 };
 
-// server -> client
+// 响应类(服务端返回给客户端)
 class Response
 {
 public:
     Response() {}
-    Response(int result, int code)
-        : _result(result),
-          _code(code)
-    {
-    }
+    Response(int result, int code) : _result(result), _code(code) {}
 
+    // 序列化: 将结果和状态码转为JSON字符串
     std::string Serialize()
     {
         Json::Value root;
@@ -89,6 +79,7 @@ public:
         return writer.write(root);
     }
 
+    // 反序列化: 将接收的字符串解析为结果和状态码
     bool Deserialize(std::string &in)
     {
         Json::Value root;
@@ -102,109 +93,87 @@ public:
         return ok;
     }
 
-    void SetResult(int res)
-    {
-        _result = res;
-    }
-
-    void SetCode(int code)
-    {
-        _code = code;
-    }
+    void SetResult(int res) { _result = res; } // 设置计算结果
+    void SetCode(int code) { _code = code; }   // 设置状态码
 
     ~Response() {}
 
 private:
-    int _result; // 运算结果
-    int _code;   // 0:sucess, 1,2,3,4->不同的运算异常的情况
+    int _result; // 计算结果
+    int _code;   // 状态码
 };
 
-const std::string sep = "\r\n";
+const std::string sep = "\r\n"; // 分隔长度和数据
 
+// 函数类型(接收Request, 返回Response)
 using func_t = std::function<Response(Request &req)>;
-// 协议(基于TCP的)需要解决两个问题：
-// 1. request和response必须得有序列化和反序列化功能
-// 2. 你必须保证，读取的时候，读到完整的请求(TCP, UDP不用考虑)
 
+// 协议处理类(解决TCP粘包+序列化/反序列化)
 class Protocal
 {
 public:
-    Protocal(func_t func)
-        : _func(func)
-    {
-    }
+    Protocal(func_t func) : _func(func) {} // 传入具体的计算逻辑函数
 
+    // 编码: 给JSON字符串加上长度和分隔符(解决粘包)   长度\r\nJSON串\r\n
     std::string Encode(const std::string &jsonstr)
     {
-        // 50\r\n{"x": 10, "y" : 20, "oper" : '+'}\r\n
-        std::string len = std::to_string(jsonstr.size());
-        return len + sep + jsonstr + sep; // 应用层封装报头
+        std::string len = std::to_string(jsonstr.size()); // JSON串长度
+        return len + sep + jsonstr + sep;                 // 完整报文
     }
 
-    // 50\r\n{"x": 10, "y" : 20, "oper" : '+'}\r\n
-    // 5
-    // 50
-    // 50\r
-    // 50\r\n
-    // 50\r\n{"x": 10, "
-    // 50\r\n{"x": 10, "y" : 20, "oper" : '+'}\r\n
-    // 50\r\n{"x": 10, "y" : 20, "oper" : '+'}\r\n50\r\n{"x": 10, "y" : 20, "ope
-    //.....
-    // packge故意是&
-    // 1. 判断报文完整性
-    // 2. 如果包含至少一个完整请求，提取他， 并从移除它，方便处理下一个
+    // 解码: 从接收缓冲区提取完整报文(解决粘包)
     bool Decode(std::string &buffer, std::string *package)
     {
+        // 1. 查找第一个分隔符, 提取长度
         ssize_t pos = buffer.find(sep);
-        if (pos == std::string::npos)
+        if (pos == std::string::npos) // 无分隔符,数据不完整
             return false;
-        std::string package_len_str = buffer.substr(0, pos); // "50"   截取pos个字符
-        int package_len_int = std::stoi(package_len_str);    // 50
+        std::string package_len_str = buffer.substr(0, pos); // 长度字符串
+        int package_len_int = std::stoi(package_len_str);
+
+        // 2. 检查缓冲区是否包含完整报文
         int target_len = package_len_str.size() + package_len_int + 2 * sep.size();
-        if (buffer.size() < target_len)
+        if (buffer.size() < target_len) // 数据长度不足
             return false;
 
-        // buffer至少有一个完整的报文
-        *package = buffer.substr(pos + sep.size(), package_len_int); // 截取50个字符
-        buffer.erase(0, target_len);                                 // 删除target_len个字符
+        // 3. 提取完整JSON报文, 并从缓冲区删除已处理的数据
+        *package = buffer.substr(pos + sep.size(), package_len_int); // 提取JSON串
+        buffer.erase(0, target_len);
+
         return true;
     }
 
-    // 获取客户端请求
+    // 服务端专用: 读取客户端请求，处理并返回响应
     void GetRequest(std::shared_ptr<Socket> &sock, InetAddr &client)
     {
-        // 读取
-        std::string buffer_queue;
+        std::string buffer_queue; // 接收缓冲区
         while (true)
         {
-            int n = sock->Recv(&buffer_queue);
-            if (n > 0)
+            int n = sock->Recv(&buffer_queue); // 从客户端读取数据
+            if (n > 0)                         // n: 成功读取的字节数
             {
-                std::cout << "--------------request_buffer--------------" << std::endl;
-                std::cout << buffer_queue << std::endl;
-                std::cout << "------------------------------------------" << std::endl;
-
                 std::string json_package;
+                // 循环解码: 处理缓冲区中所有的完整报文
                 while (Decode(buffer_queue, &json_package))
                 {
                     LOG(LogLevel::DEBUG) << client.StringAddr() << " 请求: " << json_package;
                     Request req;
                     bool ok = req.Deserialize(json_package);
-                    if (!ok)
+                    if (!ok) // 解析失败跳过
                         continue;
 
-                    Response resp = _func(req);
+                    Response resp = _func(req); // 执行计算, 生成响应
                     std::string json_str = resp.Serialize();
-                    std::string send_str = Encode(json_str);
+                    std::string send_str = Encode(json_str); // 编码后发送
                     sock->Send(send_str);
                 }
             }
-            else if (n == 0)
+            else if (n == 0) // 客户端关闭连接
             {
                 LOG(LogLevel::INFO) << "client:" << client.StringAddr() << "Quit!";
                 break;
             }
-            else
+            else // 读取错误
             {
                 LOG(LogLevel::WARNING) << "client:" << client.StringAddr() << ", recv error";
                 break;
@@ -212,41 +181,43 @@ public:
         }
     }
 
+    // 客户端专用: 读取服务端响应, 解析为Response对象
     bool GetResponse(std::shared_ptr<Socket> &client, std::string &resp_buff, Response *resp)
     {
         while (true)
         {
-            int n = client->Recv(&resp_buff);
-            if (n > 0)
+            int n = client->Recv(&resp_buff); // 从服务端读取响应
+            if (n > 0) // 读取成功
             {
                 std::string json_package;
-                while (Decode(resp_buff, &json_package))
+                while (Decode(resp_buff, &json_package)) // 解码完整报文
                 {
-                    resp->Deserialize(json_package);
+                    resp->Deserialize(json_package); // 解析为响应对象
                 }
                 return true;
             }
-            else if (n == 0)
+            else if (n == 0) // 服务端关闭连接
             {
                 std::cout << "server quit" << std::endl;
                 return false;
             }
-            else
+            else // 读取错误
             {
                 std::cout << "recv error" << std::endl;
             }
         }
     }
 
+    // 客户端专用: 构建编码后的请求字符串(直接用于发送)
     std::string BuildRuquestString(int x, int y, char oper)
     {
         Request req(x, y, oper);
         std::string json_req = req.Serialize();
-        return Encode(json_req);
+        return Encode(json_req); // 编码后返回完整报文
     }
 
     ~Protocal() {}
 
 private:
-    func_t _func;
+    func_t _func; // 计算逻辑函数
 };

@@ -22,14 +22,14 @@ namespace SocketModule
     {
     public:
         virtual ~Socket() {}
-        virtual void SocketOrDie() = 0; // 创建套接字文件
-        virtual void BindOrDie(uint16_t port) = 0; // 绑定套接字到端口
-        virtual void ListenOrDie(int backlog) = 0; // 监听端口
-        virtual std::shared_ptr<Socket> Accept(InetAddr *client) = 0; // 接受客户端连接
-        virtual void Close() = 0; // 关闭套接字
-        virtual int Recv(std::string *out) = 0; // 从套接字接受数据，传入字符串
-        virtual int Send(const std::string &message) = 0; // 向套接字发送数据
-        virtual int Connect(const std::string &server_ip, uint16_t port) = 0; // 连接指定IP+端口的服务端
+        virtual void SocketOrDie() = 0; 
+        virtual void BindOrDie(uint16_t port) = 0; 
+        virtual void ListenOrDie(int backlog) = 0; 
+        virtual std::shared_ptr<Socket> Accept(InetAddr *client) = 0; 
+        virtual void Close() = 0; 
+        virtual int Recv(std::string *out) = 0; 
+        virtual int Send(const std::string &message) = 0; 
+        virtual int Connect(const std::string &server_ip, uint16_t port) = 0; 
 
     public:
         // 初始化TCP服务端套接字
@@ -50,6 +50,7 @@ namespace SocketModule
         TcpSocket(int fd) : _sockfd(fd) {}
         ~TcpSocket() {}
 
+        // 创建套接字文件
         void SocketOrDie() override
         {
             _sockfd = ::socket(AF_INET, SOCK_STREAM, 0); // 创建TCP套接字
@@ -61,6 +62,7 @@ namespace SocketModule
             LOG(LogLevel::INFO) << "socket success";
         }
 
+        // 绑定套接字到端口
         void BindOrDie(uint16_t port) override
         {
             InetAddr localaddr(port); // 创建绑定本地所有IP，指定port的地址对象
@@ -73,6 +75,7 @@ namespace SocketModule
             LOG(LogLevel::INFO) << "bind success";
         }
 
+        // 监听端口
         void ListenOrDie(int backlog) override
         {
             int n = ::listen(_sockfd, backlog); // 让套接字进入监听状态，backlog是连接队列长度
@@ -84,6 +87,7 @@ namespace SocketModule
             LOG(LogLevel::INFO) << "listen success";
         }
 
+        // 接受客户端连接
         std::shared_ptr<Socket> Accept(InetAddr *client) override
         {
             struct sockaddr_in peer; // 用于存储客户端地址的对象
@@ -98,6 +102,7 @@ namespace SocketModule
             return std::make_shared<TcpSocket>(fd); // 返回新连接的TcpSocket智能指针, 自动管理fd生命周期
         }
 
+        // 从套接字接受数据，传入字符串
         int Recv(std::string *out) override
         {
             char buffer[1024]; // 接收缓冲区
@@ -110,23 +115,25 @@ namespace SocketModule
             return n; // 返回读取的字节数(n=0对方关闭连接，n<0读取失败)
         }
 
+        // 向套接字发送数据
         int Send(const std::string &message) override
         {
             return send(_sockfd, message.c_str(), message.size(), 0); // 向套接字发送字符串,返回实际发送的字节数
         }
 
-        void Close() override
-        {
-            if (_sockfd >= 0) // 仅当套接字有效时才关闭,避免重复关闭
-                ::close(_sockfd); 
-        }
-
+        // 连接指定IP+端口的服务端
         int Connect(const std::string &server_ip, uint16_t port) override
         {
             InetAddr server(server_ip, port); // 创建服务端的地址对象
             return ::connect(_sockfd, server.NetAddrPtr(), server.NetAddrLen()); // 连接远端服务器,返回0成功,-1失败
         }
 
+        // 关闭套接字
+        void Close() override
+        {
+            if (_sockfd >= 0) // 仅当套接字有效时才关闭,避免重复关闭
+                ::close(_sockfd); 
+        }
     private:
         int _sockfd; // 套接字文件描述符
     };
