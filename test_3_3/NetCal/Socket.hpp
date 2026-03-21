@@ -39,6 +39,12 @@ namespace SocketModule
             BindOrDie(port);
             ListenOrDie(backlog);
         }
+
+        // 初始化TCP客户端套接字
+        void BuildTcpClientSocketMethod()
+        {
+            SocketOrDie();
+        }
     };
 
     const static int defaultfd = -1;

@@ -95,6 +95,10 @@ public:
 
     void SetResult(int res) { _result = res; } // 设置计算结果
     void SetCode(int code) { _code = code; }   // 设置状态码
+    void ShowResult()
+    {
+        std::cout << "计算结果是: " << _result << "[" << _code << "]" << std::endl;
+    }
 
     ~Response() {}
 
@@ -109,10 +113,10 @@ const std::string sep = "\r\n"; // 分隔长度和数据
 using func_t = std::function<Response(Request &req)>;
 
 // 协议处理类(解决TCP粘包+序列化/反序列化)
-class Protocal
+class Protocol
 {
 public:
-    Protocal(func_t func) : _func(func) {} // 传入具体的计算逻辑函数
+    Protocol(func_t func) : _func(func) {} // 传入具体的计算逻辑函数
 
     // 编码: 给JSON字符串加上长度和分隔符(解决粘包)   长度\r\nJSON串\r\n
     std::string Encode(const std::string &jsonstr)
@@ -209,14 +213,14 @@ public:
     }
 
     // 客户端专用: 构建编码后的请求字符串(直接用于发送)
-    std::string BuildRuquestString(int x, int y, char oper)
+    std::string BuildRequestString(int x, int y, char oper)
     {
         Request req(x, y, oper);
         std::string json_req = req.Serialize();
         return Encode(json_req); // 编码后返回完整报文
     }
 
-    ~Protocal() {}
+    ~Protocol() {}
 
 private:
     func_t _func; // 计算逻辑函数
