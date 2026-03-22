@@ -12,7 +12,7 @@ using namespace LogModule;
 const std::string dev = "/dev/null"; // 空设备路径: 用于重定向守护进程的标准IO
 
 // 守护进程创建函数: 将当前进程转为后台守护进程, 脱离终端控制
-// nochdir: -1不切换工作目录,0切换到根目录; noclose: -1不关闭标准IO,0重定向到/dev/null
+// nochdir: -1不切换工作目录, 0切换到根目录; noclose: -1不关闭标准IO, 0重定向到/dev/null
 void Daemon(int nochdir, int noclose)
 {
     // 忽略关键信号: 避免进程异常退出

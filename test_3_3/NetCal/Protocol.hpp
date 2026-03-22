@@ -10,8 +10,6 @@
 
 using namespace SocketModule;
 
-// client -> server
-
 // 50\r\n{"x": 10, "y" : 20, "oper" : '+'}\r\n
 //  50
 //  {"x": 10, "y" : 20, "oper" : '+'}
@@ -94,7 +92,9 @@ public:
     }
 
     void SetResult(int res) { _result = res; } // 设置计算结果
+    int GetResult() { return _result; }        // 获取计算结果
     void SetCode(int code) { _code = code; }   // 设置状态码
+    int GetCode() { return _code; }            // 获取状态码
     void ShowResult()
     {
         std::cout << "计算结果是: " << _result << "[" << _code << "]" << std::endl;
@@ -116,6 +116,7 @@ using func_t = std::function<Response(Request &req)>;
 class Protocol
 {
 public:
+    Protocol() {}
     Protocol(func_t func) : _func(func) {} // 传入具体的计算逻辑函数
 
     // 编码: 给JSON字符串加上长度和分隔符(解决粘包)   长度\r\nJSON串\r\n
@@ -167,14 +168,14 @@ public:
                         continue;
 
                     Response resp = _func(req); // 执行计算, 生成响应
-                    std::string json_str = resp.Serialize();
-                    std::string send_str = Encode(json_str); // 编码后发送
-                    sock->Send(send_str);
+                    std::string json_str = resp.Serialize(); // 序列化
+                    std::string send_str = Encode(json_str); // 编码: 添加长度报头
+                    sock->Send(send_str);                    // 直接发送
                 }
             }
             else if (n == 0) // 客户端关闭连接
             {
-                LOG(LogLevel::INFO) << "client:" << client.StringAddr() << "Quit!";
+                LOG(LogLevel::INFO) << "client:" << client.StringAddr() << " Quit!";
                 break;
             }
             else // 读取错误
@@ -191,7 +192,7 @@ public:
         while (true)
         {
             int n = client->Recv(&resp_buff); // 从服务端读取响应
-            if (n > 0) // 读取成功
+            if (n > 0)                        // 读取成功
             {
                 std::string json_package;
                 while (Decode(resp_buff, &json_package)) // 解码完整报文

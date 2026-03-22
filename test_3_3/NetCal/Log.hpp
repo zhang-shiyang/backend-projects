@@ -43,7 +43,7 @@ namespace LogModule
         Mutex _mutex; // 控制台输出互斥锁
     };
 
-    const std::string defaultpath = "./log";  // 默认日志路径
+    const std::string defaultpath = "/var/log"; //"./output/log"  默认日志路径
     const std::string defaultfile = "my.log"; // 默认日志文件名
 
     class FileLogStrategy : public LogStrategy // 文件日志策略
