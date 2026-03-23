@@ -32,16 +32,16 @@ public:
     void Start()
     {
         _isrunning = true;
-        while (_isrunning) 
+        while (_isrunning)
         {
             InetAddr client; // 存储客户端地址
             // 阻塞接受客户端连接: 返回新的套接字,填充客户端地址
-            auto sock = _listensockptr->Accept(&client); 
+            auto sock = _listensockptr->Accept(&client);
             if (sock == nullptr) // 接收连接失败, 跳过本次循环
             {
                 continue;
             }
-            LOG(LogLevel::DEBUG) << "accept success ...";
+            LOG(LogLevel::DEBUG) << "accept success ..." << client.StringAddr();
 
             // 多进程处理客户端请求: 父进程监听, 子进程处理具体通信
             pid_t id = fork();
@@ -53,19 +53,19 @@ public:
             else if (id == 0) // 子进程: 处理客户端通信
             {
                 // 子进程无需监听套接字, 关闭以释放资源
-                _listensockptr->Close(); 
+                _listensockptr->Close();
 
                 // 二次fork: 创建孙子进程(孤儿进程)处理业务, 子进程直接退出
                 // 目的: 避免子进程成为僵尸进程, 孙子进程由init进程接管
                 if (fork() > 0)
                     exit(OK);
-                
+
                 // 孙子进程执行业务, 调用外部传入的处理函数
                 _service(sock, client);
                 exit(OK); // 业务处理完成, 退出孙子进程
             }
             else // 父进程: 继续监听新连接
-            {   
+            {
                 // 父进程无需通信套接字, 关闭以释放资源
                 sock->Close();
                 // 等待子进程退出(回收子进程资源, 避免僵尸进程)
@@ -77,8 +77,8 @@ public:
     ~TcpServer() {}
 
 private:
-    uint16_t _port; // 服务端监听端口
+    uint16_t _port;                         // 服务端监听端口
     std::unique_ptr<Socket> _listensockptr; // 监听套接字智能指针(自动释放资源)
-    bool _isrunning; 
+    bool _isrunning;
     ioservice_t _service; // 外部传入的业务处理函数
 };
