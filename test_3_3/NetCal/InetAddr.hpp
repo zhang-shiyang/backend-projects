@@ -10,12 +10,7 @@ public:
     InetAddr(struct sockaddr_in &addr)
         : _addr(addr)
     {
-        // 网络端口转本地
-        _port = ntohs(_addr.sin_port);
-        // 网络IP转本地
-        char ipbuffer[64];
-        inet_ntop(AF_INET, &_addr.sin_addr, ipbuffer, sizeof(ipbuffer));
-        _ip = ipbuffer;
+        SetAddr(addr);
     }
 
     // 本地转网络

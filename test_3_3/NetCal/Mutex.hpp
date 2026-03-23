@@ -41,11 +41,11 @@ namespace MutexModule
         pthread_mutex_t _mutex; // 原生互斥锁对象
     };
 
-    
-    class LockGuard // 锁守卫(RAII)
+    // 锁守卫类(RAII风格)
+    class LockGuard 
     {
     public:
-        // 自动加锁
+        // 关联互斥锁并自动加锁
         LockGuard(Mutex &mutex) : _mutex(mutex)
         {
             _mutex.Lock();
