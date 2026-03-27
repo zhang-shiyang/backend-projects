@@ -3,6 +3,7 @@
 #include "Socket.hpp"
 #include "Log.hpp"
 #include "Util.hpp"
+#include "TcpServer.hpp"
 #include <unordered_map>
 #include <vector>
 
@@ -141,15 +142,155 @@ public:
             break;
         }
     }
+
+    void SetHeader(const std::string &key, const std::string &value)
+    {
+        auto iter = _headers.find(key);
+        if (iter != _headers.end())
+            return;
+        _headers.insert(std::make_pair(key, value));
+    }
+
+    std::string Uri2Suffix(const std::string &targetfile)
+    {
+        // ./wwwroot/a/b/c.html
+        auto pos = targetfile.rfind(".");
+        if (pos == std::string::npos)
+        {
+            return "text/html";
+        }
+
+        std::string suffix = targetfile.substr(pos);
+        if (suffix == ".html" || suffix == ".html")
+            return "text/html";
+        else if (suffix == ".jpg")
+            return "image/jpg";
+        else
+            return "";
+    }
+
+    bool MakeResponse()
+    {
+        if (_targetfile == "./wwwroot/favicon.ico")
+        {
+            LOG(LogLevel::DEBUG) << "用户请求: " << _targetfile << "忽略它";
+            return false;
+        }
+        if (_targetfile == "./wwwroot/redir_test")
+        {
+            SetCode(30);
+            SetHeader("Location", "http://www.qq.com/");
+            return true;
+        }
+        int filesize = 0;
+        bool res = Util::ReadFileContent(_targetfile, &_text);
+        if (!res)
+        {
+            _text = "";
+            LOG(LogLevel::WARNING) << "client want get : " << _targetfile << " but not found";
+            SetCode(404);
+            _targetfile = webroot + page_404;
+            filesize = Util::FileSize(_targetfile);
+            Util::ReadFileContent(_targetfile, &_text);
+            std::string suffix = Uri2Suffix(_targetfile);
+            SetHeader("Content-Type", suffix);
+            SetHeader("Content-Length", std::to_string(filesize));
+            // SetCode(302);
+            // SetHeader("Location","http://8.137.19.140::8080/404.html");
+            // return true;
+        }
+        else
+        {
+            LOG(LogLevel::DEBUG) << "读取文件: " << _targetfile;
+            SetCode(200);
+            filesize = Util::FileSize(_targetfile);
+            std::string suffix = Uri2Suffix(_targetfile);
+            SetHeader("Content-Type", suffix);
+            SetHeader("Content-Length", std::to_string(filesize));
+            SetHeader("Set-Cookie", "username=zhangsan;");
+            // SetHeader("Set-Cookie","passwd=123456;");
+        }
+        return true;
+    }
+
+    void SetText(const std::string &t)
+    {
+        _text = t;
+    }
+
+    bool Deserialize(std::string &reqstr)
+    {
+        return true;
+    }
+
     ~HttpResponse() {}
 
 public:
     std::string _version;
-    int _code;
-    std::string _desc;
+    int _code;         // 404
+    std::string _desc; // "Not Found"
     std::unordered_map<std::string, std::string> _headers;
     std::vector<std::string> cookie;
     std::string _blankline;
     std::string _text;
+
+    // 其他属性
     std::string _targetfile;
+};
+
+using http_func_t = std::function<void(HttpRequest &req, HttpResponse &resp)>;
+
+// 1. 返回静态资源
+// 2. 提供动态交互的能力
+class Http
+{
+public:
+    Http(uint16_t port) : tsvrp(std::make_unique<TcpServer>(port)) {}
+    void HandlerHttpRequest(std::shared_ptr<Socket> &sock, InetAddr &client)
+    {
+        // 收到请求
+        std::string httpreqstr;
+        int n = sock->Recv(&httpreqstr);
+        if (n > 0)
+        {
+            std::cout << "############################" << std::endl;
+            std::cout << httpreqstr;
+            std::cout << "############################" << std::endl;
+
+            HttpRequest req;
+            HttpResponse resp;
+            req.Deserialize(httpreqstr);
+            if (req.isInteract())
+            {
+                // _uri: ./wwwroot/login
+                if (_route.find(req.Uri()) == _route.end())
+                {
+                    // SetCode(302);
+                }
+                else
+                {
+                    _route[req.Uri()](req, resp);
+                    std::string response_str = resp.Serialize();
+                    sock->Send(response_str);
+                }
+            }
+            else
+            {
+                resp.SetTargetFile(req.Uri());
+                if (resp.MakeResponse())
+                {
+                    std::string response_str = resp.Serialize();
+                    sock->Send(response_str);
+                }
+            }
+        }
+
+#ifdef DEBUG
+#endif
+
+    }
+
+private:
+    std::unique_ptr<TcpServer> tsvrp;
+    std::unordered_map<std::string, http_func_t> _route;
 };
