@@ -286,8 +286,11 @@ public:
         }
 
 #ifdef DEBUG
+        // 收到请求
+        std::string httpreqstr;
+        sock->Recv(&httpreqstr);
+        std::cout << httpreqstr;
 #endif
-
     }
 
 private:
