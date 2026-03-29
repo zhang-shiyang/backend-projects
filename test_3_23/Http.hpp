@@ -10,31 +10,35 @@
 using namespace SocketModule;
 using namespace LogModule;
 
-const std::string gspace = "";
-const std::string glinespace = "\r\n";
-const std::string glinesep = ": ";
+const std::string gspace = " ";         // 空格分隔符
+const std::string glinespace = "\r\n"; // 行分隔符
+const std::string glinesep = ": ";     // 键值分隔符
 
-const std::string webroot = "./wwwroot";
-const std::string homepage = "index.html";
-const std::string page_404 = "/404.html";
+const std::string webroot = "./wwwroot";   // 网站根目录
+const std::string homepage = "index.html"; // 默认首页
+const std::string page_404 = "/404.html";  // 404页面
 
+// HTTP请求类
 class HttpRequest
 {
 public:
     HttpRequest() : _is_interact(false) {}
 
+    // 请求序列化(未实现)
     std::string Serialize()
     {
         return std::string();
     }
 
+    // 解析请求行
     void ParseReqLine(std::string &reqline)
     {
-        // GET / HTTP/1.1
+        // 格式: GET / HTTP/1.1
         std::stringstream ss(reqline);
-        ss >> _method >> _uri >> _version;
+        ss >> _method >> _uri >> _version; // 拆分方法、URI、版本
     }
 
+    // 反序列化请求数据
     bool Deserialize(std::string &reqstr)
     {
         // 1. 提取请求行
@@ -42,43 +46,48 @@ public:
         bool res = Util::ReadOneLine(reqstr, &reqline, glinespace);
         LOG(LogLevel::DEBUG) << reqline;
 
-        // 2. 对请求行进行反序列化
+        // 2. 解析请求行
         ParseReqLine(reqline);
 
+        // 拼接文件路径
         if (_uri == "/")
-            _uri = webroot + _uri + homepage; // ./wwwroot/index.html
+            _uri = webroot + _uri + homepage; // 根目录跳转首页
         else
-            _uri = webroot + _uri; // ./wwwroot/a/b/c.html
+            _uri = webroot + _uri;
 
         LOG(LogLevel::DEBUG) << "_method: " << _method;
         LOG(LogLevel::DEBUG) << "_uri: " << _uri;
         LOG(LogLevel::DEBUG) << "_version: " << _version;
+
+        // 提取GET参数
         const std::string temp = "?";
         auto pos = _uri.find(temp);
         if (pos == std::string::npos)
         {
             return true;
         }
-        // _uri: ./wwwroot/login
-        // username=zhangsan&password=123456
+
+        // 分离参数和URI
         _args = _uri.substr(pos + temp.size());
         _uri = _uri.substr(0, pos);
-        _is_interact = true;
+        _is_interact = true; // 标记为动态交互
 
-        // ./wwwroot/XXX.YYY
         return true;
     }
 
+    // 获取URI
     std::string Uri()
     {
         return _uri;
     }
 
+    // 判断是否动态交互
     bool isInteract()
     {
         return _is_interact;
     }
 
+    // 获取请求参数
     std::string Args()
     {
         return _args;
@@ -87,25 +96,33 @@ public:
     ~HttpRequest() {}
 
 private:
-    std::string _method;
-    std::string _uri;
-    std::string _version;
-    std::unordered_map<std::string, std::string> _headers;
-    std::string _blankline;
-    std::string _text;
-    std::string _args;
-    bool _is_interact;
+    std::string _method;  // 请求方法
+    std::string _uri;     // 请求资源路径
+    std::string _version; // HTTP版本
+
+    std::unordered_map<std::string, std::string> _headers; // 请求头
+    std::string _blankline;                                // 空行
+    std::string _text;                                     // 请求体
+    std::string _args;                                     // 请求参数
+    bool _is_interact;                                     // 交互标记
 };
 
+// HTTP响应类
 class HttpResponse
 {
 public:
-    HttpResponse() : _blankline(glinespace), _version("HTTP/1.0") {}
+    HttpResponse()
+        : _blankline(glinespace),
+          _version("HTTP/1.0")
+    {
+    }
 
-    // 成熟的HTTP,应答做序列化,不依赖任何第三方库
+    // 响应序列化
     std::string Serialize()
     {
+        // 拼接状态行
         std::string status_line = _version + gspace + std::to_string(_code) + gspace + _desc + glinespace;
+        // 拼接响应头
         std::string resp_header;
         for (auto &header : _headers)
         {
@@ -116,11 +133,13 @@ public:
         return status_line + resp_header + _blankline + _text;
     }
 
+    // 设置目标文件
     void SetTargetFile(const std::string &target)
     {
         _targetfile = target;
     }
 
+    // 设置响应状态码
     void SetCode(int code)
     {
         _code = code;
@@ -143,6 +162,7 @@ public:
         }
     }
 
+    // 设置响应头
     void SetHeader(const std::string &key, const std::string &value)
     {
         auto iter = _headers.find(key);
@@ -151,9 +171,10 @@ public:
         _headers.insert(std::make_pair(key, value));
     }
 
+    // 文件后缀转Content-Type
     std::string Uri2Suffix(const std::string &targetfile)
     {
-        // ./wwwroot/a/b/c.html
+        // 查找文件后缀
         auto pos = targetfile.rfind(".");
         if (pos == std::string::npos)
         {
@@ -169,38 +190,44 @@ public:
             return "";
     }
 
+    // 构建HTTP响应
     bool MakeResponse()
     {
+        // 忽略图标请求
         if (_targetfile == "./wwwroot/favicon.ico")
         {
             LOG(LogLevel::DEBUG) << "用户请求: " << _targetfile << "忽略它";
             return false;
         }
+
+        // 重定向测试
         if (_targetfile == "./wwwroot/redir_test")
         {
-            SetCode(30);
+            SetCode(302);
             SetHeader("Location", "http://www.qq.com/");
             return true;
         }
+        // 读取文件内容
         int filesize = 0;
         bool res = Util::ReadFileContent(_targetfile, &_text);
         if (!res)
         {
+            // 文件不存在, 返回404
             _text = "";
             LOG(LogLevel::WARNING) << "client want get : " << _targetfile << " but not found";
             SetCode(404);
             _targetfile = webroot + page_404;
             filesize = Util::FileSize(_targetfile);
             Util::ReadFileContent(_targetfile, &_text);
+
+            // 设置响应头
             std::string suffix = Uri2Suffix(_targetfile);
             SetHeader("Content-Type", suffix);
             SetHeader("Content-Length", std::to_string(filesize));
-            // SetCode(302);
-            // SetHeader("Location","http://8.137.19.140::8080/404.html");
-            // return true;
         }
         else
         {
+            // 文件存在, 返回200
             LOG(LogLevel::DEBUG) << "读取文件: " << _targetfile;
             SetCode(200);
             filesize = Util::FileSize(_targetfile);
@@ -213,11 +240,13 @@ public:
         return true;
     }
 
+    // 设置响应体
     void SetText(const std::string &t)
     {
         _text = t;
     }
 
+    // 响应反序列化(未实现)
     bool Deserialize(std::string &reqstr)
     {
         return true;
@@ -226,29 +255,33 @@ public:
     ~HttpResponse() {}
 
 public:
-    std::string _version;
-    int _code;         // 404
-    std::string _desc; // "Not Found"
-    std::unordered_map<std::string, std::string> _headers;
-    std::vector<std::string> cookie;
-    std::string _blankline;
-    std::string _text;
+    std::string _version; // HTTP版本
+    int _code;            // 响应码
+    std::string _desc;    // 响应描述
 
-    // 其他属性
-    std::string _targetfile;
+    std::unordered_map<std::string, std::string> _headers; // 响应头
+    std::vector<std::string> cookie;                       // Cookie
+    std::string _blankline;                                // 空行
+    std::string _text;                                     // 响应体
+    std::string _targetfile;                               // 目标文件路径
 };
 
+// HTTP请求处理函数类型
 using http_func_t = std::function<void(HttpRequest &req, HttpResponse &resp)>;
 
-// 1. 返回静态资源
-// 2. 提供动态交互的能力
+// HTTP服务器类(支持静态/动态服务)
 class Http
 {
 public:
-    Http(uint16_t port) : tsvrp(std::make_unique<TcpServer>(port)) {}
+    Http(uint16_t port)
+        : tsvrp(std::make_unique<TcpServer>(port))
+    {
+    }
+
+    // 处理HTTP请求
     void HandlerHttpRequest(std::shared_ptr<Socket> &sock, InetAddr &client)
     {
-        // 收到请求
+        // 接收客户端请求
         std::string httpreqstr;
         int n = sock->Recv(&httpreqstr);
         if (n > 0)
@@ -259,16 +292,19 @@ public:
 
             HttpRequest req;
             HttpResponse resp;
-            req.Deserialize(httpreqstr);
+            req.Deserialize(httpreqstr); // 反序列化请求
+
+            // 动态交互请求
             if (req.isInteract())
             {
-                // _uri: ./wwwroot/login
+                // 路由匹配
                 if (_route.find(req.Uri()) == _route.end())
                 {
-                    // SetCode(302);
+                    // 未找到路由
                 }
                 else
                 {
+                    // 执行绑定的服务函数
                     _route[req.Uri()](req, resp);
                     std::string response_str = resp.Serialize();
                     sock->Send(response_str);
@@ -276,6 +312,7 @@ public:
             }
             else
             {
+                // 静态资源请求
                 resp.SetTargetFile(req.Uri());
                 if (resp.MakeResponse())
                 {
@@ -285,15 +322,47 @@ public:
             }
         }
 
-#ifdef DEBUG
-        // 收到请求
-        std::string httpreqstr;
-        sock->Recv(&httpreqstr);
-        std::cout << httpreqstr;
-#endif
+// #ifdef DEBUG
+//         // 调试模式: 直接返回首页
+//         std::string httpreqstr;
+//         sock->Recv(&httpreqstr);
+//         std::cout << httpreqstr;
+//         HttpResponse resp;
+//         resp._version = "HTTP/1.1";
+//         resp._code = 200;
+//         resp._desc = "OK";
+
+//         std::string filename = webroot + homepage; // ./wwwroot/index.html
+//         bool res = Util::ReadFileContent(filename, &(resp._text));
+//         std::string response_str = resp.Serialize();
+//         sock->Send(response_str);
+// #endif
+    }
+
+    // 启动HTTP服务器
+    void Start()
+    {
+        // 绑定请求处理函数
+        tsvrp->Start([this](std::shared_ptr<Socket> &sock, InetAddr &client)
+                     { this->HandlerHttpRequest(sock, client); });
+    }
+
+    // 注册动态服务路由
+    void RegisterService(const std::string name, http_func_t h)
+    {
+        std::string key = webroot + name; // ./wwwroot/login
+        auto iter = _route.find(key);
+        if (iter == _route.end())
+        {
+            _route.insert(std::make_pair(key, h));
+        }
+    }
+
+    ~Http()
+    {
     }
 
 private:
-    std::unique_ptr<TcpServer> tsvrp;
-    std::unordered_map<std::string, http_func_t> _route;
+    std::unique_ptr<TcpServer> tsvrp; // TCP服务器对象
+    std::unordered_map<std::string, http_func_t> _route; // 服务路由表
 };

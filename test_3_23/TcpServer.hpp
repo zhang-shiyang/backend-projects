@@ -18,7 +18,7 @@ using ioservice_t = std::function<void(std::shared_ptr<Socket> &sock, InetAddr &
 class TcpServer
 {
 public:
-    TcpServer(uint16_t port, ioservice_t service)
+    TcpServer(uint16_t port)
         : _port(port),
           _listensockptr(std::make_unique<TcpSocket>()), // 创建监听套接字智能指针
           _isrunning(false)
