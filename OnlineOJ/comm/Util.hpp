@@ -9,10 +9,11 @@
 #include <atomic>
 #include <fstream>
 #include <vector>
+#include <cstdio>
+#include <cstdlib>
 #include <boost/algorithm/string.hpp>
 
 const std::string temp_path = "./temp/";
-
 namespace UtilModule
 {
     class TimeUtil
@@ -110,39 +111,39 @@ namespace UtilModule
             std::string ms = TimeUtil::GetTimeMs();
             return ms + "_" + uniq_id;
         }
+
+        // 写入文件  target: 带路径的目标文件
+        static bool WriteFile(const std::string &target, const std::string &content)
+        {
+            std::ofstream out(target); // out: 文件输出流
+            if (!out.is_open())
+            {
+                return false;
+            }
+            out.write(content.c_str(), content.size());
+            out.close();
+            return true;
+        }
+
+        // 读文件  conten: 出参, keep: true保留换行符(getline读取默认不保留换行符)
+        static bool ReadFile(const std::string &target, std::string *content, bool keep = false)
+        {
+            (*content).clear();
+            std::ifstream in(target);
+            if (!in.is_open())
+            {
+                return false;
+            }
+            std::string line;              // 出参
+            while (std::getline(in, line)) // gteline: 一行一行读
+            {
+                (*content) += line;
+                (*content) += (keep ? "\n" : "");
+            }
+            in.close();
+            return true;
+        }
     };
-
-    // 写入文件  target: 带路径的目标文件
-    static bool WriteFile(const std::string &target, const std::string &content)
-    {
-        std::ofstream out(target); // out: 文件输出流
-        if (!out.is_open())
-        {
-            return false;
-        }
-        out.write(content.c_str(), content.size());
-        out.close();
-        return true;
-    }
-
-    // 读文件  conten: 出参, keep: true保留换行符(getline读取默认不保留换行符)
-    static bool ReadFile(const std::string &target, std::string *content, bool keep = false)
-    {
-        (*content).clear();
-        std::ifstream in(target);
-        if (!in.is_open())
-        {
-            return false;
-        }
-        std::string line;              // 出参
-        while (std::getline(in, line)) // gteline: 一行一行读
-        {
-            (*content) += line;
-            (*content) += (keep ? "\n" : "");
-        }
-        in.close();
-        return true;
-    }
 
     class StringUtil
     {
@@ -151,7 +152,7 @@ namespace UtilModule
         static void SplitString(const std::string &src, std::vector<std::string> *target, const std::string &sep)
         {
             // token_compress_on: 合并连续分隔符
-            boost::split(*target, src, boost::is_any_of(sep), boost::algorithm::token_compress_on); 
+            boost::split(*target, src, boost::is_any_of(sep), boost::algorithm::token_compress_on);
         }
     };
 }

@@ -6,8 +6,8 @@
 #include <sys/wait.h>
 #include <fcntl.h>
 #include <unistd.h>
-#include "../comm/Util.hpp"
 #include "../comm/Log.hpp"
+#include "../comm/Util.hpp"
 
 // 编译器模块
 namespace compilerModule
@@ -26,7 +26,7 @@ namespace compilerModule
         // test-> ./temp/test.cpp
         // test-> ./temp/test.exe
         // test-> ./temp/test/stderr
-        static bool Compile(const std::string file_name)
+        static bool Compile(const std::string& file_name)
         {
             pid_t pid = fork();
             if (pid < 0)
