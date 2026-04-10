@@ -56,7 +56,7 @@ namespace ViewModel
             root.SetValue("title", q.title);
             root.SetValue("star", q.star);
             root.SetValue("desc", q.desc); // 题目描述
-            root.SetValue("pre_code;", q.header); // 预设代码
+            root.SetValue("pre_code", q.header); // 预设代码
                 
             // 3. 加载模板
             ctemplate::Template *tpl = ctemplate::Template::GetTemplate(src_html, ctemplate::DO_NOT_STRIP);

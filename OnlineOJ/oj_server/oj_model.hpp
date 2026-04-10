@@ -12,6 +12,7 @@
 #include "../comm/Log.hpp"
 #include "../comm/Util.hpp"
 
+// model: 主要用来和数据进行交互，对外提供访问数据的接口
 namespace ModelModule
 {
     using namespace LogModule;
@@ -31,7 +32,7 @@ namespace ModelModule
     };
 
     // 题库配置文件路径
-    const std::string questions_list = "./questions/question.list";
+    const std::string questions_list = "./questions/questions.list";
     // 题目详情存放根目录
     const std::string questions_path = "./questions/";
 
@@ -50,7 +51,7 @@ namespace ModelModule
         }
 
         // 从配置文件加载所有题目到内存
-        bool LoadQuestionList(const std::string &quesion_list)
+        bool LoadQuestionList(const std::string &questions_list)
         {
             std::ifstream in(questions_list); // 读取文件
             if (!in.is_open())

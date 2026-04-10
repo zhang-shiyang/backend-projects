@@ -32,6 +32,7 @@ namespace compilerModule
             if (pid < 0)
             {
                 LOG(LogLevel::ERROR) << "内部错误, 创建子进程失败" << "\n";
+                return false;
             }
             else if (pid == 0)
             {

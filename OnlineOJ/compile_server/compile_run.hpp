@@ -172,7 +172,7 @@ namespace compile_and_runModule
                 out_value["stdout"] = _stdout; // 程序正常输出
 
                 std::string _stderr;
-                FileUtil::ReadFile(PathUtil::Stderr(file_name), &_stdout, true);
+                FileUtil::ReadFile(PathUtil::Stderr(file_name), &_stderr, true);
                 out_value["stderr"] = _stderr; // 程序错误输出
             }
 
