@@ -100,7 +100,7 @@ namespace ControlModule
         LoadBalance()
         {
             assert(LoadConf(service_machine));
-            LOG(LogLevel::INFO) << "加载 " << service_machine << " 成功" << "\n";
+            LOG(LogLevel::INFO) << "加载 " << service_machine << " 成功";
         }
 
     public:
@@ -111,7 +111,7 @@ namespace ControlModule
             std::ifstream in(machine_conf);
             if (!in.is_open())
             {
-                LOG(LogLevel::FATAL) << " 加载: " << machine_conf << " 失败" << "\n";
+                LOG(LogLevel::FATAL) << " 加载: " << machine_conf << " 失败";
                 return false;
             }
 
@@ -126,7 +126,7 @@ namespace ControlModule
                 // 格式非法跳过
                 if (tokens.size() != 2)
                 {
-                    LOG(LogLevel::WARNING) << " 切分 " << line << " 失败" << "\n";
+                    LOG(LogLevel::WARNING) << " 切分 " << line << " 失败";
                     continue;
                 }
 
@@ -160,7 +160,7 @@ namespace ControlModule
             if (online_num == 0)
             {
                 mtx.unlock();
-                LOG(LogLevel::FATAL) << " 所有的后端编译主机已经离线, 请运维的同事尽快查看" << "\n";
+                LOG(LogLevel::FATAL) << " 所有的后端编译主机已经离线, 请运维的同事尽快查看";
                 return false;
             }
 
@@ -221,7 +221,7 @@ namespace ControlModule
 
             mtx.unlock(); // 解锁
 
-            LOG(LogLevel::INFO) << "所有的主机又上线啦！" << "\n";
+            LOG(LogLevel::INFO) << "所有的主机又上线啦！";
         }
 
         // 调试专用: 打印在线/离线主机列表
@@ -328,7 +328,10 @@ namespace ControlModule
         {
             // 根据题目编号,获取对应题目详情
             struct Question q; // 出参
-            _model.GetOneQuestion(number, &q);
+            if (!_model.GetOneQuestion(number, &q))
+            {
+                return;
+            }
 
             // 反序列化用户输入JSON,拿到用户提交的源代码
             Json::Reader reader;                            // 创建JSON解析器对象
@@ -358,29 +361,29 @@ namespace ControlModule
 
                 // 向选中主机发送编译运行请求
                 Client cli(m->ip, m->port);
-                m->IncLoad(); //主机负载+1
+                m->IncLoad(); // 主机负载+1
                 LOG(LogLevel::INFO) << " 选择主机成功, 主机id: " << id << " 详情: " << m->ip << ":"
-                                    << m->port << " 当前主机的负载是: " << m->Load() << "\n";
+                                    << m->port << " 当前主机的负载是: " << m->Load();
 
                 // POST请求执行编译运行
-                if (auto res = cli.Post("./compile_and_run", compile_string, "application/json;charset=uf-8"))
+                if (auto res = cli.Post("/compile_and_run", compile_string, "application/json;charset=utf-8"))
                 {
                     // 请求成功, 返回结果
-                    if(res->status==200)
+                    if (res->status == 200)
                     {
                         *out_json = res->body; // 输出结果
-                        m->DecLoad(); // 主机负载-1
-                        LOG(LogLevel::INFO) << "请求编译和运行服务成功..." << "\n";
+                        m->DecLoad();          // 主机负载-1
+                        LOG(LogLevel::INFO) << "请求编译和运行服务成功...";
                         break;
                     }
                     // 请求失败,负载-1
                     m->DecLoad();
                 }
-                else 
+                else
                 {
                     // 主机不可用, 标记下线
                     LOG(LogLevel::ERROR) << " 当前请求的主机id: " << id << " 详情: " << m->ip << ":" << m->port
-                                         << " 可能已经离线" << "\n";
+                                         << " 可能已经离线";
                     _load_balance.OfflineMachine(id);
                     _load_balance.ShowMachines();
                 }

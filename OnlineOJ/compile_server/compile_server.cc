@@ -24,7 +24,7 @@ int main(int argc,char* argv[])
 
     // 3. 注册接口: POST /compile_and_run
     // 用户提交JSON -> 调用CompileAndRun::Start -> 返回JSON结果
-    svr.Post("./compile_and_run",[](const Request& req, Response& resp){
+    svr.Post("/compile_and_run",[](const Request& req, Response& resp){
         std::string in_json = req.body; // // 拿到用户提交的JSON（代码+输入+限制）
         std::string out_json; // 出参
         if(!in_json.empty())

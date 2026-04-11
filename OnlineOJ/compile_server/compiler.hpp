@@ -26,12 +26,12 @@ namespace compilerModule
         // test-> ./temp/test.cpp
         // test-> ./temp/test.exe
         // test-> ./temp/test/stderr
-        static bool Compile(const std::string& file_name)
+        static bool Compile(const std::string &file_name)
         {
             pid_t pid = fork();
             if (pid < 0)
             {
-                LOG(LogLevel::ERROR) << "内部错误, 创建子进程失败" << "\n";
+                LOG(LogLevel::ERROR) << "内部错误, 创建子进程失败";
                 return false;
             }
             else if (pid == 0)
@@ -42,7 +42,7 @@ namespace compilerModule
                 int _stderr = open(PathUtil::CompileError(file_name).c_str(), O_CREAT | O_WRONLY, 0644);
                 if (_stderr < 0)
                 {
-                    LOG(LogLevel::WARNING) << "没有成功形成stderr文件" << "\n";
+                    LOG(LogLevel::WARNING) << "没有成功形成stderr文件";
                     exit(1);
                 }
                 // 重定向标准错误到_stderr
@@ -53,20 +53,20 @@ namespace compilerModule
                        "-D", "COMPILER_ONLINE", "-std=c++11", nullptr);
 
                 // 走到这, 说明没有执行程序替换
-                LOG(LogLevel::ERROR) << "启动编译器g++失败, 可能是参数错误" << "\n";
+                LOG(LogLevel::ERROR) << "启动编译器g++失败, 可能是参数错误";
                 exit(2);
             }
             else
             {
                 // 父进程, 回收子进程并检查编译是否成功
                 waitpid(pid, nullptr, 0);
-                if(FileUtil::IsFileExists(PathUtil::Exe(file_name)))
+                if (FileUtil::IsFileExists(PathUtil::Exe(file_name)))
                 {
-                    LOG(LogLevel::INFO) << PathUtil::Src(file_name) << "编译成功!" << "\n";
+                    LOG(LogLevel::INFO) << PathUtil::Src(file_name) << "编译成功!";
                     return true;
                 }
             }
-            LOG(LogLevel::ERROR) << "编译失败, 没有形成可执行程序" << "\n";
+            LOG(LogLevel::ERROR) << "编译失败, 没有形成可执行程序";
             return false;
         }
     };

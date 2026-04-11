@@ -46,7 +46,7 @@ namespace compile_and_runModule
         }
 
         // 状态码转中文描述
-        static std::string CodeToDesc(int code, std::string &file_name)
+        static std::string CodeToDesc(int code, const std::string &file_name)
         {
             std::string desc; // 出参
             switch (code)

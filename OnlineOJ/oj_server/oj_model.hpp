@@ -56,7 +56,7 @@ namespace ModelModule
             std::ifstream in(questions_list); // 读取文件
             if (!in.is_open())
             {
-                LOG(LogLevel::FATAL) << "加载题库失败, 请检查是否存在题库文件" << "\n";
+                LOG(LogLevel::FATAL) << "加载题库失败, 请检查是否存在题库文件";
                 return false;
             }
 
@@ -68,7 +68,7 @@ namespace ModelModule
                 // 格式: 编号 标题 难度 时间 空间
                 if (tokens.size() != 5)
                 {
-                    LOG(LogLevel::WARNING) << "加载部分题目失败, 请检查文件格式" << "\n";
+                    LOG(LogLevel::WARNING) << "加载部分题目失败, 请检查文件格式";
                     continue;
                 }
 
@@ -86,13 +86,13 @@ namespace ModelModule
 
                 // 读取题目描述、代码框架、测试用例
                 FileUtil::ReadFile(path + "desc.txt", &(q.desc), true);
-                FileUtil::ReadFile(path + "header.hpp", &(q.header), true);
-                FileUtil::ReadFile(path + "tail.hpp", &(q.tail), true);
+                FileUtil::ReadFile(path + "header.cpp", &(q.header), true);
+                FileUtil::ReadFile(path + "tail.cpp", &(q.tail), true);
 
                 // 加入哈希表管理
                 questions.insert({q.number, q});
             }
-            LOG(LogLevel::INFO) << "加载题库...成功！" << "\n";
+            LOG(LogLevel::INFO) << "加载题库...成功！";
             in.close();
 
             return true;
@@ -103,7 +103,7 @@ namespace ModelModule
         {
             if(questions.size()==0)
             {
-                LOG(LogLevel::ERROR) << "用户获取题库失败" << "\n";
+                LOG(LogLevel::ERROR) << "用户获取题库失败";
                 return false;
             }
             for(const auto& q :questions)
@@ -120,7 +120,7 @@ namespace ModelModule
             const auto& iter = questions.find(number);
             if(iter==questions.end())
             {
-                LOG(LogLevel::ERROR) << "用户获取题目失败, 题目编号: " << number << "\n";
+                LOG(LogLevel::ERROR) << "用户获取题目失败, 题目编号: " << number;
                 return false;
             }
             (*q) = iter->second;
