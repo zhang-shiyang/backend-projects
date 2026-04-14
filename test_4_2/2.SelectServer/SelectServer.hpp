@@ -88,6 +88,37 @@ public:
     {
         InetAddr client;
         int sockfd = _listensock->Accept(&client);
+        if(sockfd>=0)
+        {
+            LOG(LogLevel::INFO) << "get a new link, sockfd: "
+                                << sockfd << ", client is: " << client.StringAddr();
+            int pos = 0;
+            for (;pos<size;pos++)
+            {
+                if(_fd_array[pos]==defaultfd)
+                    break;
+            }
+            if(pos ==size)
+            {
+                LOG(LogLevel::WARNING) << "select server full";
+                close(sockfd);
+            }
+            else 
+            {
+                _fd_array[pos] = sockfd;
+            }
+        }
+    }
+
+    void Recver(int fd,int pos)
+    {
+        char buffer[1024];
+        ssize_t n = recv(fd, buffer, sizeof(buffer) - 1, 0);
+        if(n>0)
+        {
+            buffer[n] = 0;
+            std::cout << "client say@ " << buffer << std::endl;
+        }
     }
 
     void PrintFd()
