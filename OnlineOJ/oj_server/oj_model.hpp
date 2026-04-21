@@ -13,7 +13,7 @@
 #include "../comm/Util.hpp"
 
 // model: 主要用来和数据进行交互，对外提供访问数据的接口
-namespace ModelModule
+namespace ns_model
 {
     using namespace LogModule;
     using namespace UtilModule;

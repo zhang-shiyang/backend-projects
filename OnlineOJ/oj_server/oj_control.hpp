@@ -8,15 +8,16 @@
 #include "../comm/Log.hpp"
 #include "../comm/Util.hpp"
 #include "../comm/httplib.h"
-#include "oj_model.hpp"
+//#include "oj_model.hpp"
+#include "oj_model2.hpp"
 #include "oj_view.hpp"
 
 namespace ControlModule
 {
     using namespace LogModule;
     using namespace UtilModule;
-    using namespace ModelModule;
-    using namespace ViewModel;
+    using namespace ns_model;
+    using namespace ns_view;
     using namespace httplib;
 
     // 提供服务的主机
@@ -391,3 +392,4 @@ namespace ControlModule
         }
     };
 }
+

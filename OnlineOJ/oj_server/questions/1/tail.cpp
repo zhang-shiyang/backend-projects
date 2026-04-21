@@ -2,7 +2,6 @@
 #include "header.cpp"
 #endif
 
-
 void Test1()
 {
     // 通过定义临时对象，来完成方法的调用
