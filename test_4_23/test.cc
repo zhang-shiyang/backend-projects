@@ -4,18 +4,18 @@
 // #include <unistd.h>
 
 // // 打印未决表
-// void PrintPending(sigset_t &pending) 
+// void PrintPending(sigset_t &pending)
 // {
 //     printf("我是一个进程(%d), pending: ", getpid());
 //     for (int signo = 31; signo >= 1; signo--) // 遍历1-31信号
 //     {
-//         if (sigismember(&pending, signo)) 
+//         if (sigismember(&pending, signo))
 //         {
-//             std::cout << "1"; 
+//             std::cout << "1";
 //         }
 //         else
 //         {
-//             std::cout << "0"; 
+//             std::cout << "0";
 //         }
 //     }
 //     std::cout << std::endl;
@@ -24,25 +24,25 @@
 // void handler(int sig) // 2
 // {
 //     std::cout << "——————————————————————————————————————————————————————————————" << std::endl;
-//     std::cout << "递达" << sig << "信号!" << std::endl; 
-//     sigset_t pending; // 出参                           
-//     int m = sigpending(&pending);                     
+//     std::cout << "递达" << sig << "信号!" << std::endl;
+//     sigset_t pending; // 出参
+//     int m = sigpending(&pending);
 //     PrintPending(pending);
 //     std::cout << "——————————————————————————————————————————————————————————————" << std::endl;
 // }
 
 // int main()
 // {
-//     signal(2, handler); // Ctrl+C  
+//     signal(2, handler); // Ctrl+C
 
 //     sigset_t block, oblock; // 出参
 //     sigemptyset(&block);
 //     sigemptyset(&oblock);
 //     for (int i = 1; i < 32; i++) // 1-31信号加入阻塞信号集
-//         sigaddset(&block, i);  
+//         sigaddset(&block, i);
 
 //     // 覆盖设置进程的信号屏蔽字，并保存旧的屏蔽字到 oblock
-//     int n = sigprocmask(SIG_SETMASK, &block, &oblock); 
+//     int n = sigprocmask(SIG_SETMASK, &block, &oblock);
 //     std::cout << "阻塞1-31号信号!" << std::endl;
 
 //     int cnt = 0;
@@ -63,24 +63,169 @@
 //     return 0;
 // }
 
+// #include<stdio.h>
+// #include<signal.h>
 
+// int flag = 0;
 
-#include<stdio.h>
-#include<signal.h>
+// void handler(int sig)
+// {
+// 	printf("change flag 0 to 1\n");
+// 	flag = 1;
+// }
 
-int flag = 0;
+// int main()
+// {
+// 	signal(2, handler);
+// 	while(!flag);
+// 	printf("process quit normal\n");
 
-void handler(int sig)
+// 	return 0;
+// }
+
+// #include <stdio.h>
+// #include <signal.h>
+// #include <sys/types.h>
+// #include <unistd.h>
+// #include <stdlib.h>
+// #include <sys/wait.h>
+
+// // 信号处理函数: 非阻塞回收所有僵尸子进程
+// void handler(int sig)
+// {
+//     pid_t id;
+//     while ((id = waitpid(-1, NULL, WNOHANG)) > 0)
+//     {
+//          printf("成功回收僵尸子进程,PID: %d\n", id);
+//     }
+//     printf("本轮子进程回收完成!父进程PID: %d\n", getpid());
+// }
+
+// int main()
+// {
+//     // 捕获子进程退出信号
+//     signal(SIGCHLD, handler);
+
+//     pid_t pid = fork();
+//     if (pid == 0)
+//     {
+//         // child
+//         printf("子进程启动, PID: %d\n", getpid());
+//         sleep(3);
+//         exit(1);
+//     }
+
+//     // father
+//     while (1)
+//     {
+//         printf("父进程PID: %d 正在处理核心业务...\n", getpid());
+//         sleep(1);
+//     }
+
+//     return 0;
+// }
+
+// #include <cstdio>
+// #include <unistd.h>
+// #include <signal.h>
+// #include <stdlib.h>
+
+// int main()
+// {
+//     struct sigaction sa;           // 定义sigaction结构体, 用于设置信号处理方式
+//     sa.sa_handler = SIG_IGN;       // 设置SIGCHLD信号的处理方式为忽略
+//     sigemptyset(&sa.sa_mask);      // 清空信号掩码，表示不屏蔽其他信号
+//     sa.sa_flags = 0;               // 默认标志位
+//     sigaction(SIGCHLD, &sa, NULL); // 将设置应用到SIGCHLD信号上
+
+//     pid_t pid = fork();
+//     if (pid == 0)
+//     {
+//         // child
+//         printf("子进程PID: %d, 即将终止\n", getpid());
+//         sleep(3);
+//         exit(1);
+//     }
+
+//     // father
+//     while (1)
+//     {
+//         printf("父进程PID: %d, 专注处理自身业务...\n", getpid());
+//         sleep(1);
+//     }
+
+//     return 0;
+// }
+
+// #include <iostream>
+// #include <pthread.h>
+// #include <unistd.h>
+// #include <string.h>
+
+// // 新线程
+// void* threadrun(void *args)
+// {
+//     std::string name = (const char *)args;
+//     while (true)
+//     {
+//         sleep(1);
+//         std::cout << "我是新线程: " << name << ", tid: " << pthread_self() << std::endl;
+//     }
+
+//     return nullptr;
+// }
+
+// int main()
+// {
+//     pthread_t tid; // 出参
+//     pthread_create(&tid, nullptr, threadrun, (void *)"thread-1");
+
+//     // 主线程
+//     while (true)
+//     {
+//         std::cout << "我是主线程: main" << ", tid: " << pthread_self() << std::endl;
+//         sleep(1);
+//     }
+
+//     return 0;
+// }
+
+#include <iostream>
+#include <pthread.h>
+#include <unistd.h>
+
+// 新线程入口函数
+void *thread_run(void *arg)
 {
-	printf("change flag 0 to 1\n");
-	flag = 1;
+    // 设置自身为分离状态，自动释放资源
+    pthread_detach(pthread_self());
+    std::cout << static_cast<const char *>(arg) << "已设置为分离状态" << std::endl;
+
+    return nullptr;
 }
 
 int main()
 {
-	signal(2, handler); 
-	while(!flag);
-	printf("process quit normal\n");
-	
-	return 0;
+    pthread_t tid; // 新线程
+    if (pthread_create(&tid, nullptr, thread_run, (void *)"thread-1") != 0)
+    {
+        std::cout << "create thread error" << std::endl;
+        return 1;
+    }
+
+    int ret = 0;
+    sleep(1);
+
+    // 等待新线程必然失败
+    if (pthread_join(tid, nullptr) == 0)
+    {
+        std::cout << "thread-1 wait success" << std::endl;
+    }
+    else
+    {
+        std::cout << "thread-1 wait failed" << std::endl;
+        ret = 1;
+    }
+
+    return ret;
 }
