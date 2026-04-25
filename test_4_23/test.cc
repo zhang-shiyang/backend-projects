@@ -190,42 +190,116 @@
 //     return 0;
 // }
 
-#include <iostream>
-#include <pthread.h>
-#include <unistd.h>
+// #include <iostream>
+// #include <pthread.h>
+// #include <unistd.h>
 
-// 新线程入口函数
-void *thread_run(void *arg)
+// // 新线程入口函数
+// void *thread_run(void *arg)
+// {
+//     // 设置自身为分离状态，自动释放资源
+//     pthread_detach(pthread_self());
+//     std::cout << static_cast<const char *>(arg) << "已设置为分离状态" << std::endl;
+
+//     return nullptr;
+// }
+
+// int main()
+// {
+//     pthread_t tid; // 新线程
+//     if (pthread_create(&tid, nullptr, thread_run, (void *)"thread-1") != 0)
+//     {
+//         std::cout << "create thread error" << std::endl;
+//         return 1;
+//     }
+
+//     int ret = 0;
+//     sleep(1);
+
+//     // 等待新线程必然失败
+//     if (pthread_join(tid, nullptr) == 0)
+//     {
+//         std::cout << "thread-1 wait success" << std::endl;
+//     }
+//     else
+//     {
+//         std::cout << "thread-1 wait failed" << std::endl;
+//         ret = 1;
+//     }
+
+//     return ret;
+// }
+
+// #include "Thread.hpp"
+// #include <unistd.h>
+// using namespace ThreadModule;
+
+// int main()
+// {
+//     // 创建线程对象: 传入lambda作为线程执行函数
+//     Thread t([]()
+//              {
+//         // 线程死循环执行任务
+//         while(true)
+//         {
+//             char name[128];
+//             pthread_getname_np(pthread_self(), name, sizeof(name));
+//             std::cout << "我是一个新线程: " << name << std::endl;
+//             sleep(1);
+//         } });
+
+//     // 启动线程, 开始执行
+//     t.Start();
+//     // 主线程休眠4秒, 让子线程运行一会儿
+//     sleep(4);
+
+//     // 终止子线程
+//     t.Stop();
+//     // 等待线程结束, 回收资源(已分离则不能调用)
+//     t.Join();
+
+//     return 0;
+// }
+
+#include <cstdio>
+#include <cstdlib>
+#include <unistd.h>
+#include <pthread.h>
+
+int ticket = 100;
+
+void *route(void *arg)
 {
-    // 设置自身为分离状态，自动释放资源
-    pthread_detach(pthread_self());
-    std::cout << static_cast<const char *>(arg) << "已设置为分离状态" << std::endl;
+    char *id = (char *)arg;
+    while(1)
+    {
+        if(ticket>0)
+        {
+            usleep(1000);
+            printf("%s selles ticket: %d\n", id, ticket);
+            ticket--;
+        }
+        else 
+        {
+            break;
+        }
+    }
 
     return nullptr;
 }
 
 int main()
 {
-    pthread_t tid; // 新线程
-    if (pthread_create(&tid, nullptr, thread_run, (void *)"thread-1") != 0)
-    {
-        std::cout << "create thread error" << std::endl;
-        return 1;
-    }
+    pthread_t t1, t2, t3, t4;
+    pthread_create(&t1, NULL, route, (void *)"thread 1");
+    pthread_create(&t2, NULL, route, (void *)"thread 2");
+    pthread_create(&t3, NULL, route, (void *)"thread 3");
+    pthread_create(&t4, NULL, route, (void *)"thread 4");
 
-    int ret = 0;
-    sleep(1);
+    pthread_join(t1, NULL);
+    pthread_join(t2, NULL);
+    pthread_join(t3, NULL);
+    pthread_join(t4, NULL);
 
-    // 等待新线程必然失败
-    if (pthread_join(tid, nullptr) == 0)
-    {
-        std::cout << "thread-1 wait success" << std::endl;
-    }
-    else
-    {
-        std::cout << "thread-1 wait failed" << std::endl;
-        ret = 1;
-    }
-
-    return ret;
+    return 0;
 }
