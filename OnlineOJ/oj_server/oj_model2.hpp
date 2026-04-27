@@ -13,60 +13,62 @@
 #include "../comm/Log.hpp"
 #include "../comm/Util.hpp"
 
-// model: 主要用来和数据进行交互，对外提供访问数据的接口
 namespace ns_model
 {
     using namespace LogModule;
     using namespace UtilModule;
 
-    // 单道题的所有信息
+    // 题目结构体：单题完整信息
     struct Question
     {
-        std::string number; // 题目唯一编号
+        std::string number; // 题目编号
         std::string title;  // 题目标题
-        std::string star;   // 难度: 简单/中等/困难
-        int cpu_limit;      // 时间限制(S)
-        int mem_limit;      // 空间限制(KB)
+        std::string star;   // 难度
+        int cpu_limit;      // CPU时间限制
+        int mem_limit;      // 内存限制
         std::string desc;   // 题目描述
-        std::string header; // 用户编写代码的框架
-        std::string tail;   // 测试用例代码(与header拼接运行)
+        std::string header; // 代码模板
+        std::string tail;   // 测试用例
     };
 
-    const std::string oj_questions = "oj_questions"; // 表名
+    // MySQL 配置
+    const std::string oj_questions = "oj_questions";
     const std::string host = "127.0.0.1";
     const std::string user = "oj_client";
     const std::string passwd = "123456";
     const std::string db = "oj";
     const int port = 3306;
 
+    // MySQL 数据模型层
     class Model
     {
     public:
-        Model()
-        {
-        }
+        Model() = default;
+        ~Model() = default;
+
+        // 执行SQL查询, 返回题目列表   出参out
         bool QueryMySql(const std::string &sql, std::vector<Question> *out)
         {
-            // 创建mysql句柄
+            // 初始化MySQL句柄
             MYSQL *my = mysql_init(nullptr);
-            // 连接数据库
             if (nullptr == mysql_real_connect(my, host.c_str(), user.c_str(), passwd.c_str(), db.c_str(), port, nullptr, 0))
             {
                 LOG(LogLevel::FATAL) << "连接数据库失败!";
                 return false;
             }
-            // 设置该链接的编码格式
+
+            // 设置编码
             mysql_set_character_set(my, "utf8mb4");
             LOG(LogLevel::INFO) << "连接数据库成功!";
 
-            // 执行sql语句
+            // 执行SQL
             if (0 != mysql_query(my, sql.c_str()))
             {
                 LOG(LogLevel::WARNING) << sql << " execute error!";
                 return false;
             }
 
-            // 提取结果
+            // 获取结果集
             MYSQL_RES *res = mysql_store_result(my);
             if (res == nullptr)
             {
@@ -75,13 +77,13 @@ namespace ns_model
                 return false;
             }
 
-            // 分析结果
+            // 解析结果
             int rows = mysql_num_rows(res);
-            int cols = mysql_num_fields(res);
-            Question q;
             for (int i = 0; i < rows; i++)
             {
-                MYSQL_ROW row = mysql_fetch_row(res);
+                // 获取一行数据
+                MYSQL_ROW row = mysql_fetch_row(res); 
+                Question q;
                 q.number = row[0];
                 q.title = row[1];
                 q.star = row[2];
@@ -91,45 +93,35 @@ namespace ns_model
                 q.cpu_limit = atoi(row[6]);
                 q.mem_limit = atoi(row[7]);
 
+                // 加入结果列表
                 out->push_back(q);
             }
 
-            // 释放结果空间
+            // 释放资源
             mysql_free_result(res);
-
-            // 关闭mysql连接
             mysql_close(my);
             return true;
         }
 
+        // 获取所有题目
         bool GetAllQuestions(std::vector<Question> *out)
         {
-            std::string sql = "select * from ";
-            sql += oj_questions;
+            std::string sql = "select * from " + oj_questions;
             return QueryMySql(sql, out);
         }
 
+        // 根据题号获取单题
         bool GetOneQuestion(const std::string &number, Question *q)
         {
-            bool res = false;
-            std::string sql = "select * from ";
-            sql += oj_questions;
-            sql += " where number='";
-            sql += number;
-            sql += "'";
+            std::string sql = "select * from " + oj_questions + " where number='" + number + "'";
             std::vector<Question> result;
-            if (QueryMySql(sql, &result))
+
+            if (QueryMySql(sql, &result) && result.size() == 1)
             {
-                if (result.size() == 1)
-                {
-                    *q = result[0];
-                    res = true;
-                }
+                *q = result[0];
+                return true;
             }
-            return res;
-        }
-        ~Model()
-        {
+            return false;
         }
     };
 }

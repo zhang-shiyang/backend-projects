@@ -5,58 +5,53 @@
 #include <unordered_map>
 #include <fstream>
 #include <cassert>
-#include<fstream>
-#include<vector>
-#include<string>
+#include <fstream>
+#include <vector>
+#include <string>
 
 #include "../comm/Log.hpp"
 #include "../comm/Util.hpp"
 
-// model: 主要用来和数据进行交互，对外提供访问数据的接口
 namespace ns_model
 {
     using namespace LogModule;
     using namespace UtilModule;
 
-    // 单道题的所有信息
+    // 题目结构体: 单题完整信息
     struct Question
     {
-        std::string number; // 题目唯一编号
+        std::string number; // 题目编号
         std::string title;  // 题目标题
-        std::string star;   // 难度: 简单/中等/困难
-        int cpu_limit;      // 时间限制(S)
-        int mem_limit;      // 空间限制(KB)
+        std::string star;   // 难度
+        int cpu_limit;      // CPU时间限制
+        int mem_limit;      // 内存限制
         std::string desc;   // 题目描述
-        std::string header; // 用户编写代码的框架
-        std::string tail;   // 测试用例代码(与header拼接运行)
+        std::string header; // 代码模板
+        std::string tail;   // 测试用例
     };
 
-    // 题库配置文件路径
     const std::string questions_list = "./questions/questions.list";
-    // 题目详情存放根目录
     const std::string questions_path = "./questions/";
 
-    // 负责加载和提供题目数据
+    // 数据模型层: 加载、管理、提供题目数据
     class Model
     {
     private:
-        // 哈希表: 题号->题目完整信息
         std::unordered_map<std::string, Question> questions;
 
     public:
-        // 构造: 加载题库
         Model()
         {
             assert(LoadQuestionList(questions_list));
         }
 
-        // 从配置文件加载所有题目到内存
+        // 加载题库配置文件
         bool LoadQuestionList(const std::string &questions_list)
         {
-            std::ifstream in(questions_list); // 读取文件
+            std::ifstream in(questions_list);
             if (!in.is_open())
             {
-                LOG(LogLevel::FATAL) << "加载题库失败, 请检查是否存在题库文件";
+                LOG(LogLevel::FATAL) << "加载题库失败, 请检查题库文件";
                 return false;
             }
 
@@ -65,10 +60,9 @@ namespace ns_model
             {
                 std::vector<std::string> tokens; // 出参
                 StringUtil::SplitString(line, &tokens, " ");
-                // 格式: 编号 标题 难度 时间 空间
                 if (tokens.size() != 5)
                 {
-                    LOG(LogLevel::WARNING) << "加载部分题目失败, 请检查文件格式";
+                    LOG(LogLevel::WARNING) << "加载题目格式错误";
                     continue;
                 }
 
@@ -79,56 +73,49 @@ namespace ns_model
                 q.cpu_limit = atoi(tokens[3].c_str());
                 q.mem_limit = atoi(tokens[4].c_str());
 
-                // 拼接题目详情文件路径
-                std::string path = questions_path;
-                path += q.number;
-                path += "/";
+                std::string path = questions_path + q.number + "/";
+                FileUtil::ReadFile(path + "desc.txt", &q.desc, true);
+                FileUtil::ReadFile(path + "header.cpp", &q.header, true);
+                FileUtil::ReadFile(path + "tail.cpp", &q.tail, true);
 
-                // 读取题目描述、代码框架、测试用例
-                FileUtil::ReadFile(path + "desc.txt", &(q.desc), true);
-                FileUtil::ReadFile(path + "header.cpp", &(q.header), true);
-                FileUtil::ReadFile(path + "tail.cpp", &(q.tail), true);
-
-                // 加入哈希表管理
-                questions.insert({q.number, q});
+                questions[q.number] = q;
             }
-            LOG(LogLevel::INFO) << "加载题库...成功！";
+
+            LOG(LogLevel::INFO) << "加载题库成功";
             in.close();
-
             return true;
         }
 
-        // 获取所有题目列表  out: 出参
-        bool GetAllQuestions(std::vector<Question>* out)
+        // 获取全部题目   出参out
+        bool GetAllQuestions(std::vector<Question> *out)
         {
-            if(questions.size()==0)
+            if (questions.empty())
             {
-                LOG(LogLevel::ERROR) << "用户获取题库失败";
+                LOG(LogLevel::ERROR) << "获取题库失败";
                 return false;
             }
-            for(const auto& q :questions)
+            for (const auto &kv : questions)
             {
-                out->push_back(q.second);
+                out->push_back(kv.second);
             }
 
             return true;
         }
 
-        // 根据编号获取单题详情 q: 出参
-        bool GetOneQuestion(const std::string& number,Question* q)
+        // 根据题号获取单题   出参q
+        bool GetOneQuestion(const std::string &number, Question *q)
         {
-            const auto& iter = questions.find(number);
-            if(iter==questions.end())
+            auto it = questions.find(number);
+            if (it == questions.end())
             {
-                LOG(LogLevel::ERROR) << "用户获取题目失败, 题目编号: " << number;
+                LOG(LogLevel::ERROR) << "题目不存在: " << number;
                 return false;
             }
-            (*q) = iter->second;
+
+            (*q) = it->second;
             return true;
         }
 
-        ~Model()
-        {
-        }
+        ~Model() {}
     };
 }

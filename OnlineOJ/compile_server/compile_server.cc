@@ -22,9 +22,6 @@ int main(int argc, char *argv[])
 
     Server svr;
 
-    svr.Get("/hello", [](const Request &req, Response &resp)
-            { resp.set_content("hello httplib,你好 httplib!", "text/plain;charset=utf-8"); });
-
     // 注册服务接口: 接收JSON, 处理后返回JSON
     svr.Post("/compile_and_run", [](const Request &req, Response &resp)
         {
