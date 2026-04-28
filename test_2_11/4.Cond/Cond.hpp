@@ -1,13 +1,14 @@
 #pragma once
 
-#include "Mutex.hpp"
 #include <iostream>
 #include <pthread.h>
+#include "Mutex.hpp"
 
 using namespace MutexModule;
 
 namespace CondModule
 {
+    // 条件变量封装
     class Cond
     {
     public:
@@ -16,17 +17,20 @@ namespace CondModule
             pthread_cond_init(&_cond, nullptr);
         }
 
+        // 等待: 阻塞并释放锁
         void Wait(Mutex &mutex)
         {
             int n = pthread_cond_wait(&_cond, mutex.Get());
         }
 
-        void Signal() // 唤醒一个线程
+        // 唤醒一个等待线程
+        void Signal() 
         {
             int n = pthread_cond_signal(&_cond);
         }
 
-        void Broadcast() // 唤醒全部线程
+        // 唤醒所有等待线程
+        void Broadcast() 
         {
             int n = pthread_cond_broadcast(&_cond);
         }
@@ -37,6 +41,6 @@ namespace CondModule
         }
 
     private:
-        pthread_cond_t _cond;
+        pthread_cond_t _cond; // 底层条件变量
     };
 }

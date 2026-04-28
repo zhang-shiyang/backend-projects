@@ -1,81 +1,102 @@
 #pragma once
 
 #include <iostream>
-#include <cstring>
+#include <string.h>
 #include <functional>
+#include <pthread.h>
 
 namespace ThreadModule
 {
+    // 线程编号，用于自动生成线程名
     static uint32_t number = 1;
 
-    class Thread // 线程封装
+    class Thread
     {
-        using func_t = std::function<void()>; // 函数包装器
+        // 线程要执行的函数类型(无参无返回值)
+        using func_t = std::function<void()>;
 
     private:
-        void EnableDetach() // 标记线程为 “需要分离” 的状态
+        // 标记线程需要分离
+        void EnableDetach()
         {
             std::cout << "线程被分离了" << std::endl;
             _isdetach = true;
         }
 
-        void EnableRunning() // 标记线程为 “需要运行” 的状态
+        // 标记线程正在运行
+        void EnableRunning()
         {
             _isrunning = true;
         }
 
-        static void *Routine(void *args) // static成员函数没有隐含的this指针
+        // 线程入口函数(必须static, 清除this指针)
+        static void *Routine(void *args)
         {
-            Thread *self = static_cast<Thread *>(args); // 类型转换
-            self->EnableRunning(); // 标记线程为 “需要运行” 的状态
-            if (self->_isdetach) // 如果标记为 “需要分离” 的状态，则调用Detach()成员函数
+            // 将参数转回当前Thread对象
+            Thread *self = static_cast<Thread *>(args);
+            self->EnableRunning();
+
+            // 如果设置了分离,则在线程启动后执行分离
+            if (self->_isdetach)
                 self->Detach();
 
-            pthread_setname_np(self->_tid, self->_name.c_str()); // 给线程设置自定义名称
-            self->_func();                                       // 执行任务
+            // 设置线程名称(调试用)
+            pthread_setname_np(self->_tid, self->_name.c_str());
+
+            // 执行用户传入的业务函数
+            self->_func();
 
             return nullptr;
         }
 
     public:
+        // 构造: 传入线程要执行的函数, 自动生成线程名
         Thread(func_t func)
-            : _tid(0), _isdetach(false), _isrunning(false), res(nullptr), _func(func)
+            : _tid(0),
+              _isdetach(false),
+              _isrunning(false),
+              res(nullptr),
+              _func(func)
         {
             _name = "thread-" + std::to_string(number++);
         }
 
-        void Detach() // 将线程设置为分离态
+        // 分离线程(系统自动回收资源)
+        void Detach()
         {
-            if (_isdetach) // 如果已标记为分离态，直接返回
+            if (_isdetach)
                 return;
 
-            if (_isrunning)  // 仅当线程处于运行状态时，调用系统接口设置分离态
+            if (_isrunning)
                 pthread_detach(_tid);
 
-            _isdetach = true; // 标记为分离状态 
+            _isdetach = true;
         }
 
-        bool Start() // 创建线程
+        // 创建并启动线程
+        bool Start()
         {
-            if (_isrunning) // 防重复启动：如果线程已标记为运行中，直接返回false
+            if (_isrunning)
                 return false;
 
-            int n = pthread_create(&_tid, nullptr, Routine, this); 
+            // 创建线程: 传入ID、属性、入口函数、参数(this)
+            int n = pthread_create(&_tid, nullptr, Routine, this);
             if (n == 0)
             {
                 std::cout << _name << " create success" << std::endl;
-                return true; 
+                return true;
             }
             else
             {
-                std::cerr << "create thread error: " << strerror(n) << std::endl;
+                std::cerr << "create error: " << strerror(n) << std::endl;
                 return false;
             }
         }
 
-        bool Stop() // 终止线程
+        // 取消线程(终止线程)
+        bool Stop()
         {
-            if (_isrunning) // 仅当线程标记为运行中时，才尝试终止
+            if (_isrunning)
             {
                 int n = pthread_cancel(_tid);
                 if (n == 0)
@@ -86,16 +107,17 @@ namespace ThreadModule
                 }
                 else
                 {
-                    std::cerr << "cancel thread error: " << strerror(n) << std::endl;
+                    std::cerr << "cancel error: " << strerror(n) << std::endl;
                     return false;
                 }
             }
             return false;
         }
 
-        void Join() // 等待线程终止并回收资源
+        // 等待线程结束(回收资源,不能与detach同时用)
+        void Join()
         {
-            if (_isdetach) // 如果线程是分离态，无法join，直接提示并返回
+            if (_isdetach)
             {
                 std::cout << "你的线程已经分离, 不能进行join" << std::endl;
                 return;
@@ -108,23 +130,24 @@ namespace ThreadModule
             }
             else
             {
-                std::cerr << "join thread error: " << strerror(n) << std::endl;
+                std::cerr << "join error: " << strerror(n) << std::endl;
             }
         }
 
+        // 获取线程名字
         std::string Name()
         {
             return _name;
         }
-        
+
         ~Thread() {}
 
     private:
-        pthread_t _tid;    // 线程ID
-        std::string _name; // 线程名称
-        bool _isdetach;    // 线程是否为分离状态
-        bool _isrunning;   // 线程是否正在运行
-        void *res;         // 线程执行函数的返回值
-        func_t _func;      // 线程要执行的函数指针
+        pthread_t _tid;    // 线程ID(pthread库级别)
+        std::string _name; // 线程名字
+        bool _isdetach;    // 是否分离
+        bool _isrunning;   // 是否正在运行
+        void *res;         // 线程退出返回值
+        func_t _func;      // 线程要执行的回调函数
     };
 }

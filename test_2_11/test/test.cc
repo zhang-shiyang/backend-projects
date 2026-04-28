@@ -144,33 +144,40 @@
 //     return 0;
 // }
 
-#include<cstdio>
-#include<unistd.h>
-#include<signal.h>
-#include<stdlib.h>
+// #include<cstdio>
+// #include<unistd.h>
+// #include<signal.h>
+// #include<stdlib.h>
 
 
-int main()
-{
-    struct sigaction sa;
-    sa.sa_handler = SIG_IGN;
-    sigemptyset(&sa.sa_mask); // // 清空信号掩码
-    sa.sa_flags = 0;
-    sigaction(SIGCHLD, &sa, NULL);
+// int main()
+// {
+//     struct sigaction sa;
+//     sa.sa_handler = SIG_IGN;
+//     sigemptyset(&sa.sa_mask); // // 清空信号掩码
+//     sa.sa_flags = 0;
+//     sigaction(SIGCHLD, &sa, NULL);
 
-    pid_t cid = fork();
-    if(cid==0) // 子进程
-    {
-        printf("子进程PID: %d, 即将终止\n",getpid());
-        sleep(3);
-        exit(1); // 子进程终止，会被自动清理，无僵尸
-    }
+//     pid_t cid = fork();
+//     if(cid==0) // 子进程
+//     {
+//         printf("子进程PID: %d, 即将终止\n",getpid());
+//         sleep(3);
+//         exit(1); // 子进程终止，会被自动清理，无僵尸
+//     }
 
-    while(1)
-    {
-        printf("父进程PID: %d, 专注处理自身业务...\n", getpid());
-        sleep(1);
-    }
+//     while(1)
+//     {
+//         printf("父进程PID: %d, 专注处理自身业务...\n", getpid());
+//         sleep(1);
+//     }
 
-    return 0;
-}
+//     return 0;
+// }
+
+
+pthread_mutex_lock(&mutex);
+while (条件为假)
+    pthread_cond_wait(cond, mutex);
+修改条件
+pthread_mutex_unlock(&mutex);

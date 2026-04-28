@@ -4,23 +4,24 @@
 #include <unistd.h>
 #include <functional>
 
-// 任务形式2: 定义了一个任务类型，返回值void，参数为空
+// 任务类型: 无返回值、无参数
 using task_t = std::function<void()>;
 
+// 下载任务示例
 void Download()
 {
     std::cout << "我是一个下载任务..." << std::endl;
     sleep(3);
 }
 
-// 任务形式1
+// 计算任务类(加分任务)
 class Task
 {
 public:
-    // 重载
-    Task() {}
+    Task() = default;
     Task(int x, int y) : _x(x), _y(y) {}
 
+    // 执行任务: 两数相加
     void Execute()
     {
         _result = _x + _y;
@@ -31,7 +32,7 @@ public:
     int Result() { return _result; }
 
 private:
-    int _x;
-    int _y;
-    int _result;
+    int _x;      // 操作数1
+    int _y;      // 操作数2
+    int _result; // 计算结果
 };

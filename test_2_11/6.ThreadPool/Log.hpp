@@ -1,12 +1,11 @@
 #pragma once
-
 #include <iostream>
 #include <cstdio>
 #include <string>
-#include <filesystem> // C++17 文件系统库
-#include <fstream> // ifstream ofstream  文件IO
-#include <sstream> // stringstream  字符串流
-#include <memory> // 智能指针
+#include <filesystem>
+#include <fstream>
+#include <sstream>
+#include <memory>
 #include <ctime>
 #include <sys/types.h>
 #include <unistd.h>
@@ -16,25 +15,24 @@ namespace LogModule
 {
     using namespace MutexModule;
 
-    const std::string gsep = "\r\n"; // 回车换行分隔符
-    class LogStrategy                // 日志策略(基类)
+    const std::string gsep = "\r\n";
+
+    // 日志策略基类(接口)
+    class LogStrategy
     {
     public:
         ~LogStrategy() = default;
-        virtual void SyncLog(const std::string &message) = 0; // 纯虚函数,子类必须重写,以实现多态
+        virtual void SyncLog(const std::string &message) = 0;
     };
 
-    class ConsoleLogStrategy : public LogStrategy // 显示器打印日志的策略(子类)
+    // 控制台日志输出(线程安全)
+    class ConsoleLogStrategy : public LogStrategy
     {
     public:
-        ConsoleLogStrategy() {}
-
-        void SyncLog(const std::string &message) override // override: 编译器自动检查重写是否正确
+        void SyncLog(const std::string &message) override
         {
-            {
-                LockGuard lockguard(_mutex);
-                std::cout << message << gsep;
-            }
+            LockGuard lockguard(_mutex);
+            std::cout << message << gsep;
         }
 
         ~ConsoleLogStrategy() {}
@@ -43,57 +41,51 @@ namespace LogModule
         Mutex _mutex;
     };
 
-    const std::string defaultpath = "./log";
+    const std::string defaultpath = "/var/log";
     const std::string defaultfile = "my.log";
-    class FileLogStrategy : public LogStrategy // 文件打印日志的策略(子类)
+
+    // 文件日志输出(自动建目录、线程安全)
+    class FileLogStrategy : public LogStrategy
     {
     public:
         FileLogStrategy(const std::string &path = defaultpath, const std::string &file = defaultfile)
             : _path(path), _file(file)
         {
-            {
-                LockGuard lockguard(_mutex);
-                if (std::filesystem::exists(_path)) // 如果路径已经存在
-                {
-                    return; // 跳过创建步骤
-                }
+            LockGuard lockguard(_mutex);
+            if (std::filesystem::exists(_path))
+                return;
 
-                try
-                {
-                    std::filesystem::create_directories(_path); // 创建多级目录
-                }
-                catch (const std::filesystem::filesystem_error &e) // 捕获文件系统异常
-                {
-                    std::cerr << e.what() << std::endl;
-                }
+            try
+            {
+                std::filesystem::create_directories(_path);
+            }
+            catch (const std::filesystem::filesystem_error &e)
+            {
+                std::cerr << e.what() << std::endl;
             }
         }
 
+        // 追加写入日志文件
         void SyncLog(const std::string &message) override
         {
-            {
-                LockGuard lockguard(_mutex);
-                std::string filename = _path + (_path.back() == '/' ? "" : "/") + _file;
-                std::ofstream out(filename, std::ios::app); // 用追加写入的方式打开文件
-                if (!out.is_open())                         // 如果文件流没被打开
-                {
-                    return; // 跳过写文件操作
-                }
+            LockGuard lockguard(_mutex);
+            std::string filename = _path + (_path.back() == '/' ? "" : "/") + _file;
+            std::ofstream out(filename, std::ios::app);
+            if (!out.is_open())
+                return;
 
-                out << message << gsep; // 文件已成功打开，将message和gsep写入文件
-                out.close();
-            }
+            out << message << gsep;
+            out.close();
         }
 
-        ~FileLogStrategy() {}
-
     private:
-        std::string _path; // 日志文件所在路径
-        std::string _file; // 日志文件
+        std::string _path;
+        std::string _file;
         Mutex _mutex;
     };
 
-    enum class LogLevel // 枚举类: 日志等级
+    // 日志等级类
+    enum class LogLevel
     {
         DEBUG,
         INFO,
@@ -102,7 +94,8 @@ namespace LogModule
         FATAL
     };
 
-    std::string LevelStr(LogLevel level) // 将日志等级转换为字符串
+    // 日志等级转字符串
+    std::string LevelStr(LogLevel level)
     {
         switch (level)
         {
@@ -121,101 +114,98 @@ namespace LogModule
         }
     }
 
-    std::string GetTimeStamp() // 获取当前系统的本地时间, 并格式化为字符串返回
+    // 获取格式化时间字符串(线程安全)
+    std::string GetTimeStamp()
     {
-        time_t curr = time(nullptr);  // 获取当前系统时间的时间戳
-        struct tm curr_tm;            // tm结构体, 用于存储分解后的本地时间（年、月、日、时、分、秒等）
-        localtime_r(&curr, &curr_tm); // 线程安全的时间转换: 将time_t转换为本地时间的tm结构体
-        char timebuffer[128];
-        snprintf(timebuffer, sizeof(timebuffer), "%4d-%02d-%02d %02d:%02d:%02d",
-                 curr_tm.tm_year + 1900, // 从1900年开始
-                 curr_tm.tm_mon + 1,     // 从0月开始
+        time_t curr = time(nullptr);
+        struct tm curr_tm; // 出参
+        localtime_r(&curr, &curr_tm);
+        char buf[128]; // 出参
+        snprintf(buf, sizeof(buf), "%4d-%02d-%02d %02d:%02d:%02d",
+                 curr_tm.tm_year + 1900,
+                 curr_tm.tm_mon + 1,
                  curr_tm.tm_mday,
                  curr_tm.tm_hour,
                  curr_tm.tm_min,
                  curr_tm.tm_sec);
-
-        return timebuffer;
+        return buf;
     }
 
-    class Logger
+    // 日志核心管理类
+    class Logger 
     {
     public:
         Logger()
         {
-            EnableConsoleLogStrategy(); // 构造函数采用“显示器”日志刷新策略
+            EnableConsoleLogStrategy();
         }
 
-        void EnableFileLogStrategy() // 启用 “文件日志刷新策略”
+        // 切换为文件输出
+        void EnableFileLogStrategy()
         {
-            _fflush_strategy = std::make_unique<FileLogStrategy>(); // 创建FileLogStrategy对象,赋值给智能指针
+            _fflush_strategy = std::make_unique<FileLogStrategy>();
         }
 
-        void EnableConsoleLogStrategy() // 启用 “显示器日志刷新策略”
+        // 切换为控制台输出
+        void EnableConsoleLogStrategy()
         {
             _fflush_strategy = std::make_unique<ConsoleLogStrategy>();
         }
 
-        class LogMessage // // 构建一条完整的日志消息
+        // 日志消息构造: 负责拼接内容, 析构时自动输出
+        class LogMessage
         {
         public:
-            LogMessage(LogLevel &level, std::string &src_name, int line_number, Logger &logger)
-                : _curr_time(GetTimeStamp()), _level(level), _pid(getpid()), _src_name(src_name), _line_number(line_number), _logger(logger)
+            // 构造日志头部(时间、等级、进程ID、文件名、行号)
+            LogMessage(LogLevel level, std::string src_name, int line_number, Logger &logger)
+                :  _logger(logger) 
             {
-                // 日志的左边部分，固定
                 std::stringstream ss;
-                ss << "[" << _curr_time << "] "
-                   << "[" << LevelStr(_level) << "] "
-                   << "[" << _pid << "] "
-                   << "[" << _src_name << "] "
-                   << "[" << _line_number << "] "
-                   << "- ";
-                _loginfo = ss.str();
+                ss << "[" << GetTimeStamp() << "] "
+                   << "[" << LevelStr(level) << "] "
+                   << "[" << getpid() << "] "
+                   << "[" << src_name << "] "
+                   << "[" << line_number << "] - ";
+                _loginfo = ss.str(); 
             }
 
+            // 流方式拼接日志内容
             template <typename T>
-            LogMessage &operator<<(const T &info) // <<重载
+            LogMessage &operator<<(const T &info)
             {
-                // 日志的右边部分，可变
                 std::stringstream ss;
-                ss << info;
-                _loginfo += ss.str();
-                return *this;
+                ss << info;           
+                _loginfo += ss.str(); 
+                return *this;         
             }
 
+            // 析构自动输出日志
             ~LogMessage()
             {
-                if (_logger._fflush_strategy) // 检查刷新策略是否有效（非空指针）
+                if (_logger._fflush_strategy) 
                 {
-                    _logger._fflush_strategy->SyncLog(_loginfo); // 调用刷新策略的SyncLog方法，输出完整日志
+                    _logger._fflush_strategy->SyncLog(_loginfo);
                 }
             }
 
-        private:
-            std::string _curr_time; // 当前时间
-            LogLevel _level;        // 日志等级
-            pid_t _pid;             // 进程ID
-            std::string _src_name;  // 源码文件名
-            int _line_number;       // 代码行号
-            std::string _loginfo;   // 完整日志信息
-            Logger &_logger;        // 外部Logger对象
+        private:     
+            std::string _loginfo;   
+            Logger &_logger;        
         };
 
-        LogMessage operator()(LogLevel level, std::string name, int line) // 仿函数
+        // 仿函数接口, 创建日志消息
+        LogMessage operator()(LogLevel level, std::string name, int line)
         {
-            return LogMessage(level, name, line, *this); //  *this：当前Logger对象的自身引用
+            return LogMessage(level, name, line, *this);
         }
 
-        ~Logger() {}
-
     private:
-        std::unique_ptr<LogStrategy> _fflush_strategy; // 独占式所有权+自动内存释放
+        std::unique_ptr<LogStrategy> _fflush_strategy;
     };
 
-    // 全局日志对象
-    Logger logger;
+    Logger logger; 
 
-// 宏，简化用户操作
+// 简化调用宏
 #define LOG(level) logger(level, __FILE__, __LINE__)
 #define Enable_Console_Log_Strategy() logger.EnableConsoleLogStrategy()
 #define Enable_File_Log_Strategy() logger.EnableFileLogStrategy()
