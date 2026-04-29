@@ -35,12 +35,12 @@
 // {
 //     signal(2, handler);
 
-//     sigset_t block, oblock; 
+//     sigset_t block, oblock;
 //     sigemptyset(&block);
 //     sigemptyset(&oblock);
 //     for (int i = 1; i < 32; i++) // 向block集合中添加1-31号所有常规信号→屏蔽所有1-31号信号(除9和19)
 //         sigaddset(&block, i);
-    
+
 //     int n = sigprocmask(SIG_SETMASK, &block, &oblock); // 修改进程的信号屏蔽字（阻塞信号集）
 //     std::cout << "屏蔽1-31号信号!" << std::endl;
 
@@ -100,10 +100,9 @@
 // 	signal(2, handler);
 // 	while(!flag);
 // 	printf("process quit normal\n");
-	
+
 // 	return 0;
 // }
-
 
 // #include <stdio.h>
 // #include <signal.h>
@@ -149,7 +148,6 @@
 // #include<signal.h>
 // #include<stdlib.h>
 
-
 // int main()
 // {
 //     struct sigaction sa;
@@ -175,9 +173,54 @@
 //     return 0;
 // }
 
+#include <iostream>
+#include <mutex>
+#include <thread>
+#include <vector>
 
-pthread_mutex_lock(&mutex);
-while (条件为假)
-    pthread_cond_wait(cond, mutex);
-修改条件
-pthread_mutex_unlock(&mutex);
+// 共享资源 + 互斥锁
+int shared_resource1 = 0;
+int shared_resource2 = 0;
+std::mutex mtx1, mtx2;
+
+// 访问两个共享资源
+void access_shared_resources()
+{
+    // 安全写法：一次性锁定多个锁
+    std::unique_lock<std::mutex> lock1(mtx1, std::defer_lock);
+    std::unique_lock<std::mutex> lock2(mtx2, std::defer_lock);
+    std::lock(lock1, lock2);
+
+    int cnt = 100000;
+    while (cnt--)
+    {
+        ++shared_resource1;
+        ++shared_resource2;
+    }
+}
+
+// 多线程并发访问
+void simulate_concurrent_access()
+{
+    std::vector<std::thread> threads;
+    for (int i = 0; i < 10; ++i)
+    {
+        // 10个线程
+        threads.emplace_back(access_shared_resources);
+    }
+
+    for (auto &thread : threads)
+    {
+        thread.join();
+    }
+
+    std::cout << "Shared Resource 1: " << shared_resource1 << std::endl;
+    std::cout << "Shared Resource 2: " << shared_resource2 << std::endl;
+}
+
+int main()
+{
+    simulate_concurrent_access();
+
+    return 0;
+}

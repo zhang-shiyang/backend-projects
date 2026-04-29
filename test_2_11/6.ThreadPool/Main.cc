@@ -9,22 +9,22 @@ using namespace ThreadPoolModule;
 
 int main()
 {
-    // 启用控制台日志
+    // 开启控制台日志
     Enable_Console_Log_Strategy();
 
+    // 提交10个下载任务
     int count= 10;
-    // 循环添加10个下载任务
-    while(count) 
+    while(count)
     {
         sleep(1);
-        // 获取单例线程池, 提交任务
-        ThreadPool<task_t>::GetInstance()->Enqueue(Download); 
+        ThreadPool<task_t>::GetInstance()->Enqueue(Download);
         count--;
     }
 
-    // 停止线程池并等待线程退出
+    // 停止并等待线程池
     ThreadPool<task_t>::GetInstance()->Stop();
     ThreadPool<task_t>::GetInstance()->Join();
 
     return 0;
 }
+

@@ -41,7 +41,7 @@ namespace LogModule
         Mutex _mutex;
     };
 
-    const std::string defaultpath = "/var/log";
+    const std::string defaultpath = "./log/"; //   /var/log
     const std::string defaultfile = "my.log";
 
     // 文件日志输出(自动建目录、线程安全)
