@@ -1,13 +1,12 @@
 #include <iostream>
 #include <memory>
 #include "UdpServer.hpp"
-#include"Dict.hpp"
+#include "Dict.hpp"
 
-std::string defaulthandler(const std::string &message)
+// 默认回调: 回复 hello+消息
+std::string defaulthandler(const std::string &msg, InetAddr &)
 {
-    std::string hello = "hello, ";
-    hello += message;
-    return hello;
+    return "hello, " + msg;
 }
 
 // ./udpserver port
@@ -22,15 +21,48 @@ int main(int argc, char *argv[])
     uint16_t port = std::stoi(argv[1]);
     Enable_Console_Log_Strategy();
 
-    // 1. 字典对象提供翻译功能
+    // 加载翻译字典
     Dict dict;
     dict.LoadDict();
 
-    // 2. 网络服务器对象, 提供通信功能
-    std::unique_ptr<UdpServer> usvr = std::make_unique<UdpServer>(port, [&dict](const std::string &word, InetAddr &client) -> std::string
-                                                                  { return dict.Translate(word, client); });
+    // 创建服务器, 绑定翻译回调
+    std::unique_ptr<UdpServer> usvr = std::make_unique<UdpServer>(port,
+                                                                  [&dict](const std::string &word, InetAddr &client)
+                                                                  {
+                                                                      return dict.Translate(word, client);
+                                                                  });
     usvr->Init();
     usvr->Start();
 
     return 0;
 }
+
+// #include <iostream>
+// #include <memory>
+// #include "UdpServer.hpp"
+
+// // 默认回调: 回复 hello+消息
+// std::string defaulthandler(const std::string &msg, InetAddr &)
+// {
+//     return "hello, " + msg;
+// }
+
+// // 用法: ./udpserver port
+// int main(int argc, char *argv[])
+// {
+//     if (argc != 2)
+//     {
+//         std::cerr << "Usage: " << argv[0] << " port" << std::endl;
+//         return 1;
+//     }
+
+//     uint16_t port = std::stoi(argv[1]);
+//     Enable_Console_Log_Strategy();
+
+//     // 创建并启动UDP服务器
+//     std::unique_ptr<UdpServer> usvr = std::make_unique<UdpServer>(port, defaulthandler);
+//     usvr->Init();
+//     usvr->Start();
+
+//     return 0;
+// }
