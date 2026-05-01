@@ -14,13 +14,14 @@ namespace ThreadPoolModule
     using namespace CondModule;
     using namespace MutexModule;
 
-    static const int gnum = 5; // 默认线程数(文件内可见)
+    static const int gnum = 5; // 默认线程数
 
     template <typename T>
     class ThreadPool // 模板化线程池
     {
     private:
-        void WakeUpAllThread() // 唤醒所有休眠线程
+        // 唤醒所有休眠线程
+        void WakeUpAllThread()
         {
             {
                 LockGuard lockguard(_mutex); // 加锁读休眠数
@@ -30,13 +31,14 @@ namespace ThreadPoolModule
             }
         }
 
-        void WakeUpOne() // 唤醒一个休眠线程
+        // 唤醒一个休眠线程
+        void WakeUpOne()
         {
-            _cond.Signal();
+            _cond.Signal(); // 唤醒单个线程
             LOG(LogLevel::INFO) << "唤醒一个休眠线程";
         }
 
-        // 私有构造: 单例+初始化线程
+        // 初始化线程池
         ThreadPool(int num = gnum)
             : _num(num), _isrunning(false), _sleepernum(0)
         {
@@ -45,36 +47,37 @@ namespace ThreadPoolModule
                 _threads.emplace_back(
                     [this]()
                     {
-                        HandlerTask(); // 线程绑定任务处理函数
+                        HandlerTask(); // 绑定任务函数
                     });
             }
         }
 
-        void Start() // 启动所有线程(私有)
+        // 启动所有线程
+        void Start()
         {
             if (_isrunning) // 防重复启动
                 return;
 
-            _isrunning = true; // 标记运行状态
+            _isrunning = true; // 标记运行
             for (auto &thread : _threads)
             {
-                thread.Start(); // 启动单个线程
+                thread.Start(); // 启动单线程
             }
         }
 
-        // 禁用拷贝/赋值
+        // 禁用拷贝赋值
         ThreadPool(const ThreadPool<T> &) = delete;
         ThreadPool<T> &operator=(const ThreadPool<T> &) = delete;
 
     public:
-        // 懒汉单例: 获取唯一实例
+        // 获取单例实例
         static ThreadPool<T> *GetInstance()
         {
-            if (inc == nullptr) // 双重检查: 提升并发效率
+            if (inc == nullptr) // 第一层检查
             {
-                LockGuard lockguard(_lock); // 加锁保护创建过程
+                LockGuard lockguard(_lock); // 加锁保护创建
                 LOG(LogLevel::DEBUG) << "获取单例...";
-                if (inc == nullptr)
+                if (inc == nullptr) // 第二层检查
                 {
                     LOG(LogLevel::DEBUG) << "首次使用单例,创建之...";
                     inc = new ThreadPool<T>(); // 创建实例
@@ -84,70 +87,73 @@ namespace ThreadPoolModule
             return inc;
         }
 
-        void Stop() // 终止线程池
+        // 终止线程池
+        void Stop()
         {
             if (!_isrunning) // 已停止则返回
                 return;
 
-            _isrunning = false; // 标记停止状态
-            WakeUpAllThread();  // 唤醒所有线程退出
+            _isrunning = false; // 标记停止
+            WakeUpAllThread();  // 唤醒所有线程
         }
 
-        void Join() // 等待所有线程回收
+        // 等待所有线程
+        void Join()
         {
             for (auto &thread : _threads)
             {
-                thread.Join();
+                thread.Join(); // 回收单线程
             }
         }
 
-        void HandlerTask() // 线程任务处理逻辑
+        // 处理任务/休眠/退出
+        void HandlerTask()
         {
             char name[128];
             pthread_getname_np(pthread_self(), name, sizeof(name)); // 获取线程名
 
-            while (true)
+            while (true) // 循环处理任务
             {
                 T t;
                 {
-                    LockGuard lockguard(_mutex);
+                    LockGuard lockguard(_mutex); // 加锁保护队列
 
                     // 循环等待: 防虚假唤醒
                     while (_taskq.empty() && _isrunning)
                     {
-                        _sleepernum++;
-                        _cond.Wait(_mutex); // 释锁+休眠
-                        _sleepernum--;
+                        _sleepernum++;      // 休眠数+1
+                        _cond.Wait(_mutex); // 释锁休眠
+                        _sleepernum--;      // 休眠数-1
                     }
 
                     // 退出条件: 停池+队空
                     if (!_isrunning && _taskq.empty())
                     {
                         LOG(LogLevel::INFO) << name << " 退出了, 线程池退出&&任务队列为空";
-                        break;
+                        break; // 退出循环
                     }
 
-                    // 取出任务
-                    t = _taskq.front();
-                    _taskq.pop();
+                    t = _taskq.front(); // 取队头任务
+                    _taskq.pop();       // 弹出任务
                 }
-                t(); // 处理任务(解锁后执行)
+                t(); // 解锁执行任务
             }
         }
 
-        bool Enqueue(const T &in) // 任务入队
+        // 任务入队并唤醒线程
+        bool Enqueue(const T &in)
         {
-            if (_isrunning)
+            if (_isrunning) // 仅运行时入队
             {
-                LockGuard lockguard(_mutex);
-                _taskq.push(in); // 任务入队
-                // 全休眠则唤醒一个线程
+                LockGuard lockguard(_mutex); // 加锁写队列
+                _taskq.push(in);             // 任务入队
+                // 全休眠则唤醒
                 if (_threads.size() == _sleepernum)
                     WakeUpOne();
 
                 return true;
             }
-            return false;
+            return false; // 入队失败
         }
 
         ~ThreadPool()
@@ -158,20 +164,20 @@ namespace ThreadPoolModule
         std::vector<Thread> _threads; // 线程数组
         int _num;                     // 线程数量
         std::queue<T> _taskq;         // 任务队列
-        Cond _cond;                   // 条件变量(唤醒/休眠)
-        Mutex _mutex;                 // 互斥锁(保护队列)
+        Cond _cond;                   // 条件变量
+        Mutex _mutex;                 // 互斥锁
 
-        bool _isrunning; // 线程池运行状态
+        bool _isrunning; // 运行状态
         int _sleepernum; // 休眠线程数
 
         static ThreadPool<T> *inc; // 单例指针
-        static Mutex _lock;        // 单例创建锁
+        static Mutex _lock;        // 单例锁
     };
 
-    // 静态成员类外初始化
+    // 静态成员初始化
     template <typename T>
     ThreadPool<T> *ThreadPool<T>::inc = nullptr;
 
     template <typename T>
-    Mutex ThreadPool<T>::_lock; // 构造函数初始化
+    Mutex ThreadPool<T>::_lock;
 }

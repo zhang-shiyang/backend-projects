@@ -7,12 +7,15 @@
 #include "InetAddr.hpp"
 #include "Log.hpp"
 #include"Mutex.hpp"
+
 using namespace LogModule;
 using namespace MutexModule;
 
+// 路由模块: UDP群聊转发
 class Route
 {
 private:
+    // 判断用户是否在线
     bool IsExist(InetAddr &peer)
     {
         for (auto &user : _online_user)
@@ -25,19 +28,21 @@ private:
         return false;
     }
 
+    // 添加在线用户
     void AddUser(InetAddr& peer)
     {
-        LOG(LogLevel::INFO) << "新增一个在线用户: " << peer.StringAddr();
+        LOG(LogLevel::INFO) << "新增在线用户: " << peer.StringAddr();
         _online_user.push_back(peer);
     }
 
+    // 删除离线用户
     void DeleteUser(InetAddr& peer)
     {
         for (auto iter = _online_user.begin(); iter != _online_user.end();iter++)
         {
             if(*iter==peer)
             {
-                LOG(LogLevel::INFO) << "删除一个在线用户: " << peer.StringAddr() << "成功";
+                LOG(LogLevel::INFO) << "删除用户: " << peer.StringAddr();
                 _online_user.erase(iter);
                 break;
             }
@@ -45,10 +50,12 @@ private:
     }
 
 public:
+    // 
     Route()
     {
     }
 
+    // 信息转发
     void MessageRoute(int sockfd,const std::string& message,InetAddr& peer)
     {
         LockGuard lockguard(_mutex);
@@ -77,7 +84,6 @@ public:
     }
 
 private:
-    // 首次给我发消息，等同于登录
-    std::vector<InetAddr> _online_user; // 在线用户
-    Mutex _mutex;
+    std::vector<InetAddr> _online_user; // 在线用户列表
+    Mutex _mutex; // 互斥锁
 };

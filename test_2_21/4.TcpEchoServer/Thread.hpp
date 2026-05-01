@@ -2,24 +2,27 @@
 #include <iostream>
 #include <cstring>
 #include <functional>
+#include <pthread.h>
 
 namespace ThreadModule
 {
     static uint32_t number = 1; // 线程名称计数器
 
-    class Thread // 线程封装
+    class Thread
     {
         // 线程任务函数类型
         using func_t = std::function<void()>;
 
     private:
-        void EnableDetach() // 标记线程需分离
+        // 标记线程需分离
+        void EnableDetach()
         {
             std::cout << "线程被分离了" << std::endl;
             _isdetach = true;
         }
 
-        void EnableRunning() // 标记线程需运行
+        // 标记线程需运行
+        void EnableRunning()
         {
             _isrunning = true;
         }
@@ -39,14 +42,15 @@ namespace ThreadModule
         }
 
     public:
-        // 构造：初始化任务+命名
+        // 初始化任务+命名
         Thread(func_t func)
             : _tid(0), _isdetach(false), _isrunning(false), res(nullptr), _func(func)
         {
-            _name = "thread-" + std::to_string(number++);
+            _name = "thread-" + std::to_string(number++); // 生成线程名
         }
 
-        void Detach() // 设置线程为分离态
+        // 设置线程为分离态
+        void Detach()
         {
             if (_isdetach) // 已分离则返回
                 return;
@@ -54,10 +58,11 @@ namespace ThreadModule
             if (_isrunning) // 运行中才分离
                 pthread_detach(_tid);
 
-            _isdetach = true; // 标记分离状态
+            _isdetach = true;
         }
 
-        bool Start() // 创建并启动线程
+        // 创建并启动线程
+        bool Start()
         {
             if (_isrunning) // 防重复启动
                 return false;
@@ -73,7 +78,8 @@ namespace ThreadModule
             }
         }
 
-        bool Stop() // 终止运行中的线程
+        // 终止运行中的线程
+        bool Stop()
         {
             if (_isrunning) // 运行中才终止
             {
@@ -84,21 +90,22 @@ namespace ThreadModule
                 }
                 else
                 {
-                    _isrunning = false;
+                    _isrunning = false; // 清除运行标记
                     return true;
                 }
             }
-            return false;
+            return false; // 非运行态返回false
         }
 
-        void Join() // 等待线程并回收资源
+        // 等待线程并回收资源
+        void Join()
         {
             if (_isdetach) // 分离态不join
             {
                 return;
             }
 
-            int n = pthread_join(_tid, &res);
+            int n = pthread_join(_tid, &res); // 等待线程结束
             if (n != 0)
             {
             }
@@ -107,7 +114,8 @@ namespace ThreadModule
             }
         }
 
-        pthread_t Id() // 获取线程ID
+        // 获取线程ID
+        pthread_t Id()
         {
             return _tid;
         }

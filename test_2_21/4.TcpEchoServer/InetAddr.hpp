@@ -5,7 +5,7 @@
 class InetAddr
 {
 public:
-    // 构造：网络→主机格式
+    // 网络→主机
     InetAddr(struct sockaddr_in &addr)
         : _addr(addr)
     {
@@ -15,7 +15,7 @@ public:
         _ip = ipbuffer;
     }
 
-    // 构造：主机→网络格式
+    // 主机→网络
     InetAddr(const std::string &ip, uint16_t port)
         : _ip(ip), _port(port)
     {
@@ -25,7 +25,7 @@ public:
         _addr.sin_port = htons(_port);                    // 端口转网络序
     }
 
-    // 构造：任意IP绑定
+    // 任意IP绑定
     InetAddr(uint16_t port)
         : _port(port), _ip()
     {
@@ -35,11 +35,11 @@ public:
         _addr.sin_port = htons(_port);      // 端口转网络序
     }
 
-    std::string Ip() { return _ip; }                      // 获取主机格式IP
-    uint16_t Port() { return _port; }                     // 获取主机格式端口
-    const struct sockaddr_in &NetAddr() { return _addr; } // 获取网络格式地址
-    const struct sockaddr *NetAddrPtr() { return CONV(_addr); }
-    socklen_t NetAddrLen() { return sizeof(_addr); }
+    std::string Ip() { return _ip; }                            // 获取主机IP
+    uint16_t Port() { return _port; }                           // 获取主机端口
+    const struct sockaddr_in &NetAddr() { return _addr; }       // 获取网络地址
+    const struct sockaddr *NetAddrPtr() { return CONV(_addr); } // 通用地址指针
+    socklen_t NetAddrLen() { return sizeof(_addr); }            // 地址结构体长度
 
     // 重载==：比较地址是否相同
     bool operator==(const InetAddr &addr)
@@ -57,6 +57,6 @@ public:
 
 private:
     struct sockaddr_in _addr; // IPv4网络地址结构体
-    std::string _ip;          // 主机格式IP(点分十进制)
-    uint16_t _port;           // 主机格式端口
+    std::string _ip;          // 主机IP(点分十进制)
+    uint16_t _port;           // 主机端口
 };

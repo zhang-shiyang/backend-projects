@@ -20,7 +20,7 @@ namespace LogModule
     {
     public:
         ~LogStrategy() = default;
-        // 纯虚函数：日志输出接口
+        // 日志输出接口
         virtual void SyncLog(const std::string &message) = 0;
     };
 
@@ -29,8 +29,8 @@ namespace LogModule
     public:
         ConsoleLogStrategy() {}
 
-        // 重写：控制台输出日志
-        void SyncLog(const std::string &message) override // override: 编译器自动检查重写是否正确
+        // 控制台输出日志
+        void SyncLog(const std::string &message) override
         {
             LockGuard lockguard(_mutex); // 加锁保证线程安全
             std::cout << message << gsep;
@@ -48,7 +48,7 @@ namespace LogModule
     class FileLogStrategy : public LogStrategy // 文件日志策略
     {
     public:
-        // 构造：初始化路径+创建目录
+        // 初始化路径+创建目录
         FileLogStrategy(const std::string &path = defaultpath, const std::string &file = defaultfile)
             : _path(path), _file(file)
         {
@@ -70,7 +70,7 @@ namespace LogModule
             }
         }
 
-        // 重写：文件输出日志
+        // 文件输出日志
         void SyncLog(const std::string &message) override
         {
             {
@@ -151,22 +151,22 @@ namespace LogModule
             EnableConsoleLogStrategy(); // 默认启用控制台日志
         }
 
-        void EnableFileLogStrategy() // 启用文件日志策略
+        // 启用文件日志策略
+        void EnableFileLogStrategy()
         {
-            // 创建文件日志对象
-            _fflush_strategy = std::make_unique<FileLogStrategy>();
+            _fflush_strategy = std::make_unique<FileLogStrategy>(); // 创建文件日志对象
         }
 
-        void EnableConsoleLogStrategy() // 启用控制台日志策略
+        // 启用控制台日志策略
+        void EnableConsoleLogStrategy()
         {
-            // 创建控制台日志对象
-            _fflush_strategy = std::make_unique<ConsoleLogStrategy>();
+            _fflush_strategy = std::make_unique<ConsoleLogStrategy>(); // 创建控制台日志对象
         }
 
         class LogMessage // 日志消息构建类
         {
         public:
-            // 构造：初始化日志固定头
+            // 初始化日志固定头
             LogMessage(LogLevel &level, std::string &src_name, int line_number, Logger &logger)
                 : _curr_time(GetTimeStamp()), _level(level), _pid(getpid()), _src_name(src_name), _line_number(line_number), _logger(logger)
             {
@@ -190,7 +190,7 @@ namespace LogModule
                 return *this;
             }
 
-            // 析构：输出完整日志
+            // 输出完整日志
             ~LogMessage()
             {
                 if (_logger._fflush_strategy) // 检查策略有效
