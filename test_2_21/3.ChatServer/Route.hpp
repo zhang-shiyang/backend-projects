@@ -50,12 +50,11 @@ private:
     }
 
 public:
-    // 
     Route()
     {
     }
 
-    // 信息转发
+    // 消息路由: 群发消息+上下线管理
     void MessageRoute(int sockfd,const std::string& message,InetAddr& peer)
     {
         LockGuard lockguard(_mutex);
