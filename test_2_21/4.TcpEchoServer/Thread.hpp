@@ -120,6 +120,12 @@ namespace ThreadModule
             return _tid;
         }
 
+        // 获取线程名字
+        std::string Name()
+        {
+            return _name;
+        }
+        
         ~Thread() {}
 
     private:

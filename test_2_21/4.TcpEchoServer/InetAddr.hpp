@@ -1,53 +1,62 @@
 #pragma once
 #include "Common.hpp"
 
-// IPv4地址转换封装类
+// IPv4地址封装: 主机格式 <-> 网络格式
 class InetAddr
 {
 public:
-    // 网络→主机
+    // 构造: 网络地址 -> 主机格式
     InetAddr(struct sockaddr_in &addr)
         : _addr(addr)
     {
-        _port = ntohs(_addr.sin_port); // 端口转主机序
-        char ipbuffer[64];
-        inet_ntop(AF_INET, &_addr.sin_addr, ipbuffer, sizeof(ipbuffer)); // IP转点分十进制
+        _port = ntohs(_addr.sin_port); // port
+        char ipbuffer[64];             // ip
+        inet_ntop(AF_INET, &_addr.sin_addr, ipbuffer, sizeof(ipbuffer));
         _ip = ipbuffer;
     }
 
-    // 主机→网络
+    // 构造：指定IP+端口 → 网络格式
     InetAddr(const std::string &ip, uint16_t port)
         : _ip(ip), _port(port)
     {
         memset(&_addr, 0, sizeof(_addr));
-        _addr.sin_family = AF_INET;                       // 设置IPv4协议族
-        inet_pton(AF_INET, _ip.c_str(), &_addr.sin_addr); // IP转网络序
-        _addr.sin_port = htons(_port);                    // 端口转网络序
+        _addr.sin_family = AF_INET;
+        inet_pton(AF_INET, _ip.c_str(), &_addr.sin_addr); // ip
+        _addr.sin_port = htons(_port);                    // port
     }
 
-    // 任意IP绑定
+    // 构造：仅端口, 绑定本机所有IP
     InetAddr(uint16_t port)
         : _port(port), _ip()
     {
         memset(&_addr, 0, sizeof(_addr));
         _addr.sin_family = AF_INET;
-        _addr.sin_addr.s_addr = INADDR_ANY; // 绑定所有网卡
-        _addr.sin_port = htons(_port);      // 端口转网络序
+        _addr.sin_addr.s_addr = INADDR_ANY; // ip
+        _addr.sin_port = htons(_port);      // port
     }
 
-    std::string Ip() { return _ip; }                            // 获取主机IP
-    uint16_t Port() { return _port; }                           // 获取主机端口
-    const struct sockaddr_in &NetAddr() { return _addr; }       // 获取网络地址
-    const struct sockaddr *NetAddrPtr() { return CONV(_addr); } // 通用地址指针
-    socklen_t NetAddrLen() { return sizeof(_addr); }            // 地址结构体长度
+    // 获取点分十进制IP
+    std::string Ip() { return _ip; }
 
-    // 重载==：比较地址是否相同
+    // 获取主机字节序端口
+    uint16_t Port() { return _port; }
+
+    // 获取原生网络地址结构体
+    const struct sockaddr_in &NetAddr() { return _addr; }
+
+    // 获取通用地址指针（用于系统调用）
+    const struct sockaddr *NetAddrPtr() { return CONV(_addr); }
+
+    // 获取地址长度
+    socklen_t NetAddrLen() { return sizeof(_addr); }
+
+    // 比较两个地址是否相同
     bool operator==(const InetAddr &addr)
     {
         return addr._ip == _ip && addr._port == _port;
     }
 
-    // 地址转字符串(ip:port)
+    // 转为 ip:port 格式字符串
     std::string StringAddr()
     {
         return _ip + ":" + std::to_string(_port);
@@ -56,7 +65,7 @@ public:
     ~InetAddr() {}
 
 private:
-    struct sockaddr_in _addr; // IPv4网络地址结构体
-    std::string _ip;          // 主机IP(点分十进制)
-    uint16_t _port;           // 主机端口
+    struct sockaddr_in _addr; // 网络字节序地址
+    std::string _ip;          // 点分十进制IP
+    uint16_t _port;           // 主机字节序端口
 };
