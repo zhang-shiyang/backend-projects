@@ -62,11 +62,11 @@ public:
         auto it = _dict.find(word);
         if(it==_dict.end())
         {
-            LOG(LogLevel::DEBUG) << "[" << client.Ip() << ":" << client.Port() << "]# " << word << "->None";
+            LOG(LogLevel::DEBUG) << "进入到了翻译模块, [" << client.Ip() << ":" << client.Port() << "]# " << word << "->None";
             return "None";
         }
         
-        LOG(LogLevel::DEBUG) << "[" << client.Ip() << ":" << client.Port() << "]# " << word << "->" << it->second;
+        LOG(LogLevel::DEBUG) << "进入到了翻译模块, [" << client.Ip() << ":" << client.Port() << "]# " << word << "->" << it->second;
         return it->second;
     }
 

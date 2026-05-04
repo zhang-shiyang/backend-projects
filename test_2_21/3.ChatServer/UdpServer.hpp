@@ -13,10 +13,12 @@
 
 using namespace LogModule;
 
+// 回调函数类型: 处理消息+客户端地址
 using func_t = std::function<void(int sockfd, const std::string &, InetAddr &)>;
 
 const int defaultfd = -1;
 
+// UDP服务器封装
 class UdpServer
 {
 public:
@@ -28,9 +30,10 @@ public:
     {
     }
 
+    // 初始化服务器: 创建socket + 绑定端口
     void Init()
     {
-        // 1. 创建套接字
+        // 1. 创建UDP套接字
         _sockfd = socket(AF_INET, SOCK_DGRAM, 0);
         if (_sockfd < 0)
         {
@@ -39,17 +42,13 @@ public:
         }
         LOG(LogLevel::INFO) << "socket success, sockfd: " << _sockfd;
 
-        // 2. 绑定socket信息, ip和端口
-        // 2.1 填充sockaddr_in 结构体
-        struct sockaddr_in local;     // 定义IPv4地址结构体
-        bzero(&local, sizeof(local)); // 将结构体所有字节清零
-        local.sin_family = AF_INET;   // 指定地址族为IPv4
+        // 2. 绑定本机IP和端口
+        struct sockaddr_in local;     
+        bzero(&local, sizeof(local)); 
+        local.sin_family = AF_INET;   
+        local.sin_port = htons(_port);      // 端口转网络字节序
+        local.sin_addr.s_addr = INADDR_ANY; // 绑定所有网卡
 
-        // 本地格式->网络序列
-        local.sin_port = htons(_port);      // 将本地字节序的端口号转为网络字节序（大端序）
-        local.sin_addr.s_addr = INADDR_ANY; // 绑定本机所有可用的IP地址（0.0.0.0）
-
-        // socket文件描述符与IP+端口绑定
         int n = bind(_sockfd, (struct sockaddr *)&local, sizeof(local));
         if (n < 0)
         {
@@ -59,20 +58,21 @@ public:
         LOG(LogLevel::INFO) << "bind success, sockfd: " << _sockfd;
     }
 
+    // 启动服务器: 循环接收 -> 调用回调处理
     void Start()
     {
         _isrunning = true;
-        // 服务器主循环：持续收发消息
         while (_isrunning)
         {
             char buffer[1024];
-            struct sockaddr_in peer; // 客户端地址结构体
+            struct sockaddr_in peer; // 客户端地址
             socklen_t len = sizeof(peer);
+
             // 1. 接收客户端消息
             ssize_t s = recvfrom(_sockfd, buffer, sizeof(buffer) - 1, 0, (struct sockaddr *)&peer, &len);
             if (s > 0)
             {
-                InetAddr client(peer); // 解析客户端地址
+                InetAddr client(peer); 
                 buffer[s] = 0;
                 _func(_sockfd, buffer, client);
             }

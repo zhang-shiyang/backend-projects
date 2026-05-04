@@ -2,11 +2,11 @@
 
 #include <iostream>
 #include <string>
-#include<cstring>
+#include <cstring>
 #include <vector>
 #include "InetAddr.hpp"
 #include "Log.hpp"
-#include"Mutex.hpp"
+#include "Mutex.hpp"
 
 using namespace LogModule;
 using namespace MutexModule;
@@ -29,18 +29,18 @@ private:
     }
 
     // 添加在线用户
-    void AddUser(InetAddr& peer)
+    void AddUser(InetAddr &peer)
     {
         LOG(LogLevel::INFO) << "新增在线用户: " << peer.StringAddr();
         _online_user.push_back(peer);
     }
 
     // 删除离线用户
-    void DeleteUser(InetAddr& peer)
+    void DeleteUser(InetAddr &peer)
     {
-        for (auto iter = _online_user.begin(); iter != _online_user.end();iter++)
+        for (auto iter = _online_user.begin(); iter != _online_user.end(); iter++)
         {
-            if(*iter==peer)
+            if (*iter == peer)
             {
                 LOG(LogLevel::INFO) << "删除用户: " << peer.StringAddr();
                 _online_user.erase(iter);
@@ -55,25 +55,27 @@ public:
     }
 
     // 消息路由: 群发消息+上下线管理
-    void MessageRoute(int sockfd,const std::string& message,InetAddr& peer)
+    void MessageRoute(int sockfd, const std::string &message, InetAddr &peer)
     {
         LockGuard lockguard(_mutex);
-        
+
+        // 未入线则加入列表
         if (!IsExist(peer))
-        {
             AddUser(peer);
+
+        // 构造转发消息
+        std::string send_message = peer.StringAddr() + "# " + message;
+
+        // 转发给所有在线用户
+        for (auto &user : _online_user)
+        {
+            sendto(sockfd, send_message.c_str(), send_message.size(), 0,
+                   (const struct sockaddr *)&(user.NetAddr()), sizeof(user.NetAddr()));
         }
 
-        std::string send_message = peer.StringAddr() + "# " + message; 
-
-        for(auto& user:_online_user)
+        // 收到QUIT则下线
+        if (message == "QUIT")
         {
-            sendto(sockfd, send_message.c_str(), send_message.size(), 0, (const struct sockaddr *)&(user.NetAddr()), sizeof(user.NetAddr()));
-        }
-
-        if(message=="QUIT")
-        {
-            LOG(LogLevel::INFO) << "删除一个在线用户: " << peer.StringAddr();
             DeleteUser(peer);
         }
     }
@@ -84,5 +86,5 @@ public:
 
 private:
     std::vector<InetAddr> _online_user; // 在线用户列表
-    Mutex _mutex; // 互斥锁
+    Mutex _mutex;                       // 互斥锁
 };

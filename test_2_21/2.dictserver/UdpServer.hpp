@@ -11,7 +11,8 @@
 #include "InetAddr.hpp"
 
 using namespace LogModule;
-// 回调函数类型：接收客户端消息和地址，返回响应字符串
+
+// 回调函数类型: 处理客户端消息
 using func_t = std::function<std::string(const std::string &, InetAddr &)>;
 
 const int defaultfd = -1;
@@ -28,7 +29,7 @@ public:
     {
     }
 
-    // 初始化: 创建socket + 绑定端口
+    // 初始化服务器: 创建socket + 绑定端口
     void Init()
     {
         // 1. 创建UDP套接字
@@ -40,43 +41,43 @@ public:
         }
         LOG(LogLevel::INFO) << "socket create success: " << _sockfd;
 
-        // 2. 绑定本机端口
-        struct sockaddr_in local; // 出参
+        // 2. 绑定本机IP和端口
+        struct sockaddr_in local;
         bzero(&local, sizeof(local));
         local.sin_family = AF_INET;
-        local.sin_port = htons(_port);
+        local.sin_port = htons(_port);      // 端口转网络字节序
         local.sin_addr.s_addr = INADDR_ANY; // 绑定所有网卡
 
-        if (bind(_sockfd, (struct sockaddr *)&local, sizeof(local)) < 0)
+        int n = bind(_sockfd, (struct sockaddr *)&local, sizeof(local));
+        if (n < 0)
         {
             LOG(LogLevel::FATAL) << "bind error";
             exit(2);
         }
-        LOG(LogLevel::INFO) << "bind success";
+        LOG(LogLevel::INFO) << "bind success, sockfd: " << _sockfd;
     }
 
-    // 启动服务: 循环收发消息
+    // 启动服务器: 循环接收 -> 处理 -> 回复
     void Start()
     {
         _isrunning = true;
-        char buffer[1024]; // 出参: 接收数据
         while (_isrunning)
         {
-            struct sockaddr_in peer; // 出参: 发送方地址
+            char buffer[1024];
+            struct sockaddr_in peer; // 客户端地址
             socklen_t len = sizeof(peer);
 
-            // 接收数据
+            // 1. 接收客户端消息
             ssize_t s = recvfrom(_sockfd, buffer, sizeof(buffer) - 1, 0, (struct sockaddr *)&peer, &len);
-            if (s <= 0)
-                continue;
-
-            buffer[s] = 0;
-            InetAddr client(peer);
-            LOG(LogLevel::INFO) << "[" << client.Ip() << ":" << client.Port() << "] " << buffer;
-
-            // 回调处理 + 回发
-            std::string result = _func(buffer, client); 
-            sendto(_sockfd, result.c_str(), result.size(), 0, (struct sockaddr *)&peer, len);
+            if (s > 0)
+            {
+                InetAddr client(peer);
+                buffer[s] = 0;
+                // 2. 调用回调函数处理业务
+                std::string result = _func(buffer, client);
+                // 3. 把处理结果发回客户端
+                sendto(_sockfd, result.c_str(), result.size(), 0, (struct sockaddr *)&peer, len);
+            }
         }
     }
 
@@ -85,8 +86,8 @@ public:
     }
 
 private:
-    int _sockfd;
-    uint16_t _port;
-    bool _isrunning;
-    func_t _func;
+    int _sockfd;     // 套接字文件描述符
+    uint16_t _port;  // 服务器端口
+    bool _isrunning; // 运行状态
+    func_t _func;    // 业务处理回调
 };
