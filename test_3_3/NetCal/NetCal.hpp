@@ -1,18 +1,16 @@
 #pragma once
 
 #include "Protocol.hpp"
-#include <iostream>
 
 // 计算器业务类
-// 功能: 接收计算请求(request), 执行运算, 返回运算结果(Response)
-// 状态码设计: 0成功, 1除零错误, 2模零错误, 3非法运算符
+// 状态码: 0成功 1除零 2模零 3非法运算符
 class Cal
 {
 public:
-    // 执行计算,接收Request对象,返回包含结果和状态码的Response对象
+    // 处理请求, 返回响应
     Response Execute(Request &req)
     {
-        // 初始化响应: 结果默认0, 状态码默认0
+        // 默认结果和状态码都为0
         Response resp(0, 0);
         switch (req.Oper())
         {
@@ -53,8 +51,6 @@ public:
             resp.SetCode(3); 
             break;
         }
-
-        // 返回包含结果和状态码的响应对象
         return resp;
     }
 };

@@ -1,7 +1,7 @@
 .PHONY:all
-all:ServerNetCald client_netcal
+all:server_netcal client_netcal
 
-ServerNetCald:main.cc
+server_netcal:main.cc
 	g++ -o $@ $^ -std=c++17 -ljsoncpp -static -lpthread
 client_netcal:TcpClient.cc
 	g++ -o $@ $^ -std=c++17 -ljsoncpp -static -lpthread
@@ -9,10 +9,10 @@ client_netcal:TcpClient.cc
 .PHONY:output
 output:
 	@mkdir output  
-	@mkdir -p output/bin   #二进制文件目录
-	@mkdir -p output/conf  #配置文件目录
-	@mkdir -p output/log   #日志文件目录
-	@cp ServerNetCald output/bin
+	@mkdir -p output/bin   
+	@mkdir -p output/conf  
+	@mkdir -p output/log   
+	@cp server_netcal output/bin
 	@cp client_netcal output/bin
 	@cp test.conf output/conf 
 	@cp install.sh output/ 
@@ -21,5 +21,5 @@ output:
 
 .PHONY:clean
 clean:
-	rm -rf ServerNetCald client_netcal output output.tgz
+	rm -rf server_netcal client_netcal output output.tgz
 	
