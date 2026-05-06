@@ -11,49 +11,46 @@ public:
     // 获取文件大小
     static int FileSize(const std::string &filename)
     {
-        // 以二进制方式打开文件
         std::ifstream in(filename, std::ios::binary);
-        if (!in.is_open()) // 失败返回-1
+        if (!in.is_open()) 
             return -1;
-        in.seekg(0, in.beg);       // 定位到文件开头
-        int filesize = in.tellg(); // 获取当前偏移量(文件大小)
-        in.seekg(0, in.beg);       // 重置文件指针
-        in.close();                // 关闭文件
 
-        return filesize;
+        // 跳到文件末尾
+        in.seekg(0, std::ios::end);
+        // 获取当前位置（即文件大小）
+        int size = in.tellg();
+        in.close();
+
+        return size;
     }
 
-    // 读取文件内容
+    // 获取文件全部内容    出参out
     static bool ReadFileContent(const std::string &filename, std::string *out)
     {
-        int filesize = FileSize(filename); // 获取文件大小
-        if (filesize > 0)
-        {
-            std::ifstream in(filename);
-            if (!in.is_open()) // 打开失败返回false
-                return false;
-            out->resize(filesize);                     // 设置输出缓冲区大小
-            in.read((char *)(out->c_str()), filesize); // 读取文件全部内容
-            in.close();
-        }
-        else
-        {
-            return false; // 文件大小异常
-        }
-
-        return true; // 读取成功
-    }
-
-    // 按分隔符截取一行
-    static bool ReadOneLine(std::string &bigstr, std::string *out, const std::string &sep) // \r\n
-    {
-        // 查找分隔符位置
-        auto pos = bigstr.find(sep);
-        if (pos == std::string::npos) // 未找到分隔符
+        int size = FileSize(filename); 
+        if (size<=0)
             return false;
 
-        *out = bigstr.substr(0, pos); // 截取子串
-        bigstr.erase(0, pos + sep.size()); // 删除已读取的内容
+        std::ifstream in(filename); 
+        if (!in.is_open()) 
+            return false;
+
+        out->resize(size);
+        in.read((char *)out->c_str(), size); 
+        in.close();
+        
+        return true;
+    }
+
+    // 按分隔符截取一行   出参out
+    static bool ReadOneLine(std::string &bigstr, std::string *out, const std::string &sep)
+    {
+        size_t pos = bigstr.find(sep);
+        if (pos == std::string::npos) 
+            return false;
+
+        *out = bigstr.substr(0, pos);
+        bigstr.erase(0, pos + sep.size());
 
         return true; 
     }
