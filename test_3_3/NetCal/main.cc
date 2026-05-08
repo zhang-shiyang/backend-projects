@@ -17,8 +17,8 @@ int main(int argc, char *argv[])
         exit(USAGE_ERR);
     }
 
-    //Enable_Console_Log_Strategy();
-    Enable_File_Log_Strategy();
+    Enable_Console_Log_Strategy();
+    //Enable_File_Log_Strategy();
 
     std::cout << "服务器已启动" << std::endl;
     // std::cout << "服务器已启动, 已成为守护进程" << std::endl;

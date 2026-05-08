@@ -15,7 +15,7 @@
 namespace SocketModule
 {
     using namespace LogModule;
-    const static int gbacklog = 16; 
+    const static int gbacklog = 16;
 
     // 模板方法模式
     // 抽象Socket接口
@@ -23,14 +23,14 @@ namespace SocketModule
     {
     public:
         virtual ~Socket() {}
-        virtual void SocketOrDie() = 0; 
-        virtual void BindOrDie(uint16_t port) = 0; 
-        virtual void ListenOrDie(int backlog) = 0; 
-        virtual std::shared_ptr<Socket> Accept(InetAddr *client) = 0; 
-        virtual void Close() = 0; 
-        virtual int Recv(std::string *out) = 0; 
-        virtual int Send(const std::string &message) = 0; 
-        virtual int Connect(const std::string &server_ip, uint16_t port) = 0; 
+        virtual void SocketOrDie() = 0;
+        virtual void BindOrDie(uint16_t port) = 0;
+        virtual void ListenOrDie(int backlog) = 0;
+        virtual std::shared_ptr<Socket> Accept(InetAddr *client) = 0;
+        virtual void Close() = 0;
+        virtual int Recv(std::string *out) = 0;
+        virtual int Send(const std::string &message) = 0;
+        virtual int Connect(const std::string &server_ip, uint16_t port) = 0;
 
     public:
         // 构建TCP服务端
@@ -63,8 +63,8 @@ namespace SocketModule
         // 创建socket
         void SocketOrDie() override
         {
-            _sockfd = ::socket(AF_INET, SOCK_STREAM, 0); 
-            if (_sockfd < 0) 
+            _sockfd = ::socket(AF_INET, SOCK_STREAM, 0);
+            if (_sockfd < 0)
             {
                 LOG(LogLevel::FATAL) << "socket error";
                 exit(SOCKET_ERR);
@@ -74,10 +74,14 @@ namespace SocketModule
 
         // 绑定端口
         void BindOrDie(uint16_t port) override
-        {
-            InetAddr localaddr(port); 
-            int n = ::bind(_sockfd, localaddr.NetAddrPtr(), localaddr.NetAddrLen()); 
-            if (n < 0) 
+        {   
+            // 允许端口复用
+            // int opt = 1;
+            // setsockopt(_sockfd, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof(opt));
+
+            InetAddr localaddr(port);
+            int n = ::bind(_sockfd, localaddr.NetAddrPtr(), localaddr.NetAddrLen());
+            if (n < 0)
             {
                 LOG(LogLevel::FATAL) << "bind error";
                 exit(BIND_ERR);
@@ -88,7 +92,7 @@ namespace SocketModule
         // 监听
         void ListenOrDie(int backlog) override
         {
-            int n = ::listen(_sockfd, backlog); 
+            int n = ::listen(_sockfd, backlog);
             if (n < 0)
             {
                 LOG(LogLevel::FATAL) << "listen error";
@@ -100,7 +104,7 @@ namespace SocketModule
         // 接受客户端连接
         std::shared_ptr<Socket> Accept(InetAddr *client) override
         {
-            struct sockaddr_in peer; 
+            struct sockaddr_in peer;
             socklen_t len = sizeof(peer);
 
             // 阻塞等待客户端连接
@@ -112,46 +116,46 @@ namespace SocketModule
             }
 
             // 保存客户端地址
-            client->SetAddr(peer); 
+            client->SetAddr(peer);
 
             // 返回新连接的socket对象
-            return std::make_shared<TcpSocket>(fd); 
+            return std::make_shared<TcpSocket>(fd);
         }
 
         // 接收数据  出参out
         int Recv(std::string *out) override
         {
-            char buffer[1024]; 
-            ssize_t n = ::recv(_sockfd, buffer, sizeof(buffer) - 1, 0); 
+            char buffer[1024];
+            ssize_t n = ::recv(_sockfd, buffer, sizeof(buffer) - 1, 0);
             if (n > 0)
             {
                 buffer[n] = 0;
-                *out += buffer; 
+                *out += buffer;
             }
-            return n; 
+            return n;
         }
 
         // 发送数据
         int Send(const std::string &message) override
         {
-            return send(_sockfd, message.c_str(), message.size(), 0); 
+            return send(_sockfd, message.c_str(), message.size(), 0);
         }
 
         // 连接服务端
         int Connect(const std::string &server_ip, uint16_t port) override
         {
-            InetAddr server(server_ip, port); 
-            return ::connect(_sockfd, server.NetAddrPtr(), server.NetAddrLen()); 
+            InetAddr server(server_ip, port);
+            return ::connect(_sockfd, server.NetAddrPtr(), server.NetAddrLen());
         }
 
         // 关闭套接字
         void Close() override
         {
-            if (_sockfd >= 0) 
-                ::close(_sockfd); 
+            if (_sockfd >= 0)
+                ::close(_sockfd);
         }
 
     private:
-        int _sockfd; 
+        int _sockfd;
     };
 }
