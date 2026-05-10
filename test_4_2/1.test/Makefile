@@ -1,4 +1,4 @@
-test:testNonBlock.cc
+test:testpoll.cc
 	g++ -o $@ $^ -std=c++11
 .PHONY:clean
 clean:
