@@ -10,7 +10,7 @@
 #include <netinet/in.h> // IPv4地址结构体
 #include <sys/wait.h>
 
-// / 程序退出状态码枚举
+// 程序退出状态码枚举
 enum ExitCode
 {
     OK = 0,
