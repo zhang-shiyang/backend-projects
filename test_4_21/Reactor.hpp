@@ -129,7 +129,7 @@ public:
         uint32_t new_event = EPOLLET;
         if(enableread)
             new_event |= EPOLLIN;
-        if(enableread)
+        if(enablewrite)
             new_event |= EPOLLOUT;
 
         _connections[sockfd]->SetEvent(new_event);
@@ -167,7 +167,7 @@ public:
     }
 
 private:
-    std::unique_ptr<Epoller> _epoller_ptr;                             // epoll 封装
+    std::unique_ptr<Epoller> _epoller_ptr;                             // epoll模型
     bool _isrunning;                                                   // 运行状态
     std::unordered_map<int, std::shared_ptr<Connection>> _connections; // 连接管理
     struct epoll_event _revs[revs_num];                                // 就绪事件数组

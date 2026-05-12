@@ -9,6 +9,10 @@
 
 using namespace SocketModule;
 
+// 协议格式:
+// 长度\r\n
+// {"x":10,"y":20,"oper":"+"}\r\n
+
 // 请求类: 客户端 → 服务端
 class Request
 {
@@ -20,29 +24,31 @@ public:
     {
     }
 
-    // 序列化：对象 → JSON
+    // 序列化：对象 → JSON    _x = 10 _y = 20, _oper = '+'
     std::string Serialize()
     {
         Json::Value root;
         root["x"] = _x;
         root["y"] = _y;
         root["oper"] = _oper;
+
         Json::FastWriter writer;
         return writer.write(root);
     }
 
-    // 反序列化：JSON → 对象
+    // 反序列化: JSON → 对象   {"x": 10, "y" : 20, "oper" : '+'}
     bool Deserialize(std::string &in)
     {
         Json::Value root;
         Json::Reader reader;
-        if (!reader.parse(in, root))
-            return false;
-
-        _x = root["x"].asInt();
-        _y = root["y"].asInt();
-        _oper = root["oper"].asInt();
-        return true;
+        bool ok = reader.parse(in, root);
+        if (ok)
+        {
+            _x = root["x"].asInt();
+            _y = root["y"].asInt();
+            _oper = root["oper"].asInt();
+        }
+        return ok;
     }
 
     int X() { return _x; }
@@ -223,21 +229,26 @@ public:
         return Encode(json);
     }
 
+    // 处理单个请求包
     std::string Execute(std::string &package)
     {
-        // 1. 反序列化请求
+        LOG(LogLevel::DEBUG) << "进入到protocol Execute begnin";
+
+        // 反序列化包
         Request req;
-        if (!req.Deserialize(package))
+        bool ok = req.Deserialize(package);
+        if (!ok)
             return "";
 
-        // 2. 执行业务逻辑
+        // 执行业务计算
         Response resp = _func(req);
 
-        // 3. 序列化并编码响应
-        std::string json_str = resp.Serialize();
-        return Encode(json_str);
+        // 序列化并编码(带长度头)
+        std::string send_str = Encode(resp.Serialize());
+        LOG(LogLevel::DEBUG) << "进入到protocol Execute end";
+        return send_str;
     }
-    
+
     ~Protocol() {}
 
 private:

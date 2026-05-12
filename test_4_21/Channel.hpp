@@ -66,6 +66,7 @@ public:
         if (!_inbuffer.empty())
         {
             _outbuffer += _handler(_inbuffer);
+            _inbuffer.clear();
         }
 
         // 有数据要发送，主动触发发送
@@ -121,7 +122,7 @@ public:
     {
         return _sockfd;
     }
-    
+
     // 获取读缓冲区
     std::string &Inbuffer()
     {
