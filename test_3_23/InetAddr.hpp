@@ -5,9 +5,6 @@
 class InetAddr
 {
 public:
-    // 默认构造
-    InetAddr() {}
-    
     // 构造: 网络地址 -> 主机格式
     InetAddr(struct sockaddr_in &addr)
         : _addr(addr)

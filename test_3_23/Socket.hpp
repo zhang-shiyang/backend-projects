@@ -8,8 +8,8 @@
 #include <sys/types.h>
 #include <netinet/in.h>
 #include <arpa/inet.h>
-#include "Common.hpp"
 #include "Log.hpp"
+#include "Common.hpp"
 #include "InetAddr.hpp"
 
 namespace SocketModule
@@ -152,6 +152,6 @@ namespace SocketModule
         }
 
     private:
-        int _sockfd; 
+        int _sockfd; // socket文件描述符
     };
 }
