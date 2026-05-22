@@ -1,6 +1,6 @@
-main:Main.cc
+sort:Sort.cc
 	g++ -o $@ $^ -std=c++11
 
 .PHONY:clean
 clean:
-	rm -rf main
+	rm -rf sort
