@@ -251,43 +251,144 @@
 //     return 0;
 // }
 
+// #include <iostream>
+// #include "BinaryTree.hpp"
+
+// int main()
+// {
+//     BinaryTree<int> bt;
+//     bt.CreateBinaryTree(); // 创建二叉树
+
+//     std::cout << "层序遍历：";
+//     bt.LevelOrder(bt.root.get());
+//     std::cout << "\n";
+
+//     std::cout << "前序遍历：";
+//     bt.PrevOrder(bt.root.get());
+//     std::cout << "\n";
+
+//     std::cout << "中序遍历：";
+//     bt.InOrder(bt.root.get());
+//     std::cout << "\n";
+
+//     std::cout << "后序遍历：";
+//     bt.PostOrder(bt.root.get());
+//     std::cout << "\n\n";
+
+//     std::cout << "节点总数：" << bt.TreeSize(bt.root.get()) << "\n";
+//     std::cout << "叶子节点数：" << bt.TreeLeafSize(bt.root.get()) << "\n";
+//     std::cout << "树高度：" << bt.TreeHeight(bt.root.get()) << "\n";
+//     std::cout << "第3层节点数：" << bt.TreeLevelKSize(bt.root.get(), 3) << "\n";
+
+//     int x = 5;
+//     auto find = bt.TreeFind(bt.root.get(), x);
+//     if (find)
+//         std::cout << "找到了 " << x << "\n";
+//     else
+//         std::cout << "没找到 " << x << "\n";
+
+//     std::cout << "是否完全二叉树：" << bt.TreeComplete(bt.root.get()) << std::endl;
+
+//     return 0;
+// }
+
+// #include<iostream>
+// #include "string.hpp"
+
+// int main()
+// {
+// 	zsy::string s1("hello");
+// 	zsy::string s2 = s1;
+// 	s1 += " world";
+// 	cout << s1 << endl;
+// 	return 0;
+// }
+
+// #include "vector.hpp"
+// using namespace zsy;
+
+// int main()
+// {
+//     vector<int> v;
+//     v.push_back(1);
+//     v.push_back(2);
+//     v.push_back(3);
+//     v.push_back(4);
+
+//     print_vector(v);
+
+//     vector<int> v2 = v;
+//     print_vector(v2);
+
+//     v2.insert(v2.begin() + 1, 99);
+//     print_vector(v2);
+
+//     v2.erase(v2.begin() + 2);
+//     print_vector(v2);
+
+//     return 0;
+// }
+
+// #include <iostream>
+// #include "list.hpp"
+// using namespace zsy;
+
+// int main()
+// {
+// 	list<int> lt{1, 2, 3, 4, 5};
+// 	print_container(lt);
+
+// 	list<int> cp = lt;
+// 	cp.push_back(6);
+// 	print_container(cp);
+
+// 	return 0;
+// }
+
 #include <iostream>
-#include "BinaryTree.hpp"
 
-int main()
+void Swap(int& a,int& b)
 {
-    BinaryTree<int> bt;
-    bt.CreateBinaryTree(); // 创建二叉树
+	int tmp = std::move(a);
+	a = std::move(b);
+	b = std::move(tmp);
+}
 
-    std::cout << "层序遍历：";
-    bt.LevelOrder(bt.root.get());
-    std::cout << "\n";
+// 一趟划分
+int PartSort(int *a, int left, int right)
+{
+	int keyi = left;
+	int begin = left;
+	int end = right;
 
-    std::cout << "前序遍历：";
-    bt.PrevOrder(bt.root.get());
-    std::cout << "\n";
+	while (begin < end)
+	{
+		// 左边找大于基准值的数
+		while (begin < end && a[end] <= a[keyi])
+			++begin;
 
-    std::cout << "中序遍历：";
-    bt.InOrder(bt.root.get());
-    std::cout << "\n";
+		// 右边找小于基准值的数
+		while (begin < end && a[end] >= a[keyi])
+			--end;
 
-    std::cout << "后序遍历：";
-    bt.PostOrder(bt.root.get());
-    std::cout << "\n\n";
+		Swap(a[begin], a[end]);
+	}
 
-    std::cout << "节点总数：" << bt.TreeSize(bt.root.get()) << "\n";
-    std::cout << "叶子节点数：" << bt.TreeLeafSize(bt.root.get()) << "\n";
-    std::cout << "树高度：" << bt.TreeHeight(bt.root.get()) << "\n";
-    std::cout << "第3层节点数：" << bt.TreeLevelKSize(bt.root.get(), 3) << "\n";
+	// 更新基准值
+	Swap(a[keyi], a[begin]);
+	return begin;
+}
 
-    int x = 5;
-    auto find = bt.TreeFind(bt.root.get(), x);
-    if (find)
-        std::cout << "找到了 " << x << "\n";
-    else
-        std::cout << "没找到 " << x << "\n";
+void QuickSort(int* a,int left,int right)
+{
+	// 终止条件
+	if(left>=right)
+		return;
 
-    std::cout << "是否完全二叉树：" << bt.TreeComplete(bt.root.get()) << std::endl;
+	// 一趟划分, 确定基准
+	int keyi = PartSort(a, left, right);
 
-    return 0;
+	// 左右区间递归
+	QuickSort(a, left, keyi - 1);
+	QuickSort(a,keyi+1,right)
 }

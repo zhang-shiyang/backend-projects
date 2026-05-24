@@ -140,10 +140,10 @@ void BubbleSort(int *a, int n)
 int main()
 {
     int arr[] = {9, 8, 7, 6, 5, 4, 3, 2, 1};
-    // QuickSort(arr, 0, 8);
+     QuickSort(arr, 0, 8);
     //  MergeSort(arr, 9);
     // InsertSort(arr, 9);
-    BubbleSort(arr,9);
+    // BubbleSort(arr, 9);
     PrintArray(arr, 9);
 
     return 0;

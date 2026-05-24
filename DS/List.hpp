@@ -72,7 +72,6 @@ public:
 
         newnode->_prev = tail;
         newnode->_next = _head;
-
         tail->_next = newnode;
         _head->_prev = newnode;
     }
