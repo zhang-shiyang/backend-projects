@@ -12,3 +12,13 @@
 #include<memory>
 #include<random>
 #include<sstream>
+#include<atomic>
+#include<iomanip>
+#include<jsoncpp/json/json.h>
+
+namespace rpc
+{
+    #define LDBG 0
+    #define LINF 1
+    #define LERR 2
+}
