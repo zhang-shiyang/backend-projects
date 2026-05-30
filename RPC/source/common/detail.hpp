@@ -4,21 +4,37 @@
     * json的序列化和反序列化
     * uuid的生成
 */
-#include<iostream>
-#include<cstdio>
-#include<ctime>
-#include<iostream>
-#include<string>
-#include<memory>
-#include<random>
-#include<sstream>
-#include<atomic>
-#include<iomanip>
-#include<jsoncpp/json/json.h>
+#include <iostream>
+#include <cstdio>
+#include <ctime>
+#include <iostream>
+#include <string>
+#include <memory>
+#include <random>
+#include <sstream>
+#include <atomic>
+#include <iomanip>
+#include <jsoncpp/json/json.h>
 
 namespace rpc
 {
-    #define LDBG 0
-    #define LINF 1
-    #define LERR 2
+#define LDBG 0
+#define LINF 1
+#define LERR 2
+
+#define LDEFAULT LDUB
+
+#define LOG(level, format, ...)                                                                       \
+    {                                                                                                 \
+        if (level >= LDEFAULT)                                                                        \
+        {                                                                                             \
+            time_t t = time(NULL);                                                                    \
+            struct tm *lt = localtime(&t);                                                            \
+            char time_tmp[32] = {0};                                                                  \
+            strftime(time_tmp, 31, "%m-%d"                                                            \
+                                   "%T",                                                              \
+                     lt);                                                                             \
+            fprintf(stdout, "[%s][%s:%d] " format "\n", time_tmp, __FILE__, __LINE__, ##__VA_ARGS__); \
+        }
+}
 }
