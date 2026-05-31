@@ -16,8 +16,6 @@
 #include <iomanip>
 #include <jsoncpp/json/json.h>
 
-namespace rpc
-{
 #define LDBG 0
 #define LINF 1
 #define LERR 2
@@ -35,6 +33,17 @@ namespace rpc
                                    "%T",                                                              \
                      lt);                                                                             \
             fprintf(stdout, "[%s][%s:%d] " format "\n", time_tmp, __FILE__, __LINE__, ##__VA_ARGS__); \
-        }
-}
-}
+        }                                                                                             \
+    }
+
+#define DLOG(format, ...) LOG(LDBG, format, ##__VA_ARGS__);
+#define ILOG(format, ...) LOG(LINF, format, ##__VA_ARGS__);
+#define ELOG(format, ...) LOG(LERR, format, ##__VA_ARGS__);
+
+class JSON
+{
+public:
+    static bool serialzie(const Json::Value &val, std::string &body)
+    {
+    }
+};
