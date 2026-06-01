@@ -45,5 +45,8 @@ class JSON
 public:
     static bool serialzie(const Json::Value &val, std::string &body)
     {
+        std::stringstream ss;
+        // 先实例化一个工厂类对象
+        Json::StreamWriterBuilder swb;
     }
 };
