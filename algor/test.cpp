@@ -2,99 +2,10 @@
 #include <vector>
 #include <unordered_map>
 #include <algorithm>
+#include <queue>
+#include <cstdio>
+#include <cstring>
 using namespace std;
-
-// 排序
-// 1. 快速排序
-void quicksort(int arr[], int l, int r)
-{
-    if (l >= r) // 递归终止
-        return;
-
-    // 1. 选最左边为基准key
-    int i = l, j = r;
-    int key = arr[l];
-
-    // 2. 双指针遍历,小放左,大放右
-    while (i < j)
-    {
-        // 右边找小于key的
-        while (i < j && arr[j] >= key)
-        {
-            j--;
-        }
-        arr[i] = arr[j];
-
-        // 左边找大于key的
-        while (i < j && arr[i] <= key) // 左找大
-        {
-            i++;
-        }
-        arr[j] = arr[i];
-    }
-
-    // 3. 基准归位
-    arr[i] = key;
-
-    // 4. 递归左右
-    quicksort(arr, l, i - 1);
-    quicksort(arr, i + 1, r);
-}
-
-// 2. 归并排序
-// 合并两个有序区间[l,mid] 和 [mid+1,r]
-void merge(int arr[], int l, int mid, int r, int temp[])
-{
-    int i = l;       // 左区间起点
-    int j = mid + 1; // 右区间起点
-    int k = 0;       // 临时数组下标
-
-    // 1. 两个有序数组合并
-    while (i <= mid && j <= r)
-    {
-        if (arr[i] <= arr[j])
-            temp[k++] = arr[i++];
-        else
-            temp[k++] = arr[j++];
-    }
-
-    // 2. 处理剩余元素
-    while (i <= mid)
-        temp[k++] = arr[i++];
-    while (j <= r)
-        temp[k++] = arr[j++];
-
-    // 3. 拷贝回原数组
-    for (i = l, k = 0; i <= r; i++, k++)
-        arr[i] = temp[k];
-}
-
-// 归并排序主函数
-void mergesort(int arr[], int l, int r, int temp[])
-{
-    if (l >= r) // 递归终止
-        return;
-
-    int mid = (l + r) / 2;
-    mergesort(arr, l, mid, temp);     // 左排序
-    mergesort(arr, mid + 1, r, temp); // 右排序
-    merge(arr, l, mid, r, temp);      // 合并
-}
-
-int main()
-{
-    int arr[] = {3, 1, 4, 2, 5};
-    int n = sizeof(arr) / sizeof(arr[0]);
-
-    int *temp = new int[n];
-    mergesort(arr, 0, n - 1, temp);
-
-    // quicksort(arr, 0, n - 1);
-    for (auto e : arr)
-        cout << e << " ";
-
-    return 0;
-}
 
 // 哈希
 // 1. 两数之和
@@ -114,23 +25,23 @@ vector<int> towSum(vector<int> &nums, int target)
 }
 
 // 2. 字母异味词分组
-vector<vector<string>> groupAnagrams(vector<string> &strs)
-{
-    unordered_map<string, vector<string>> mp; // 排序后字符串:异味词列表
-    for (string s : strs)
-    {
-        string key = s; // 排序后字符串
-        sort(key.begin(), key.end());
-        mp[key].push_back(s);
-    }
+// vector<vector<string>> groupAnagrams(vector<string> &strs)
+// {
+//     unordered_map<string, vector<string>> mp; // 排序后字符串:异味词列表
+//     for (string s : strs)
+//     {
+//         string key = s; // 排序后字符串
+//         sort(key.begin(), key.end());
+//         mp[key].push_back(s);
+//     }
 
-    vector<vector<string>> res;
-    for (auto &e : mp)
-    {
-        res.push_back(e.second);
-    }
-    return res;
-}
+//     vector<vector<string>> res;
+//     for (auto &e : mp)
+//     {
+//         res.push_back(e.second);
+//     }
+//     return res;
+// }
 
 // 3. 最长连续序列
 int longestConsecutive(vector<int> &nums)
@@ -288,11 +199,10 @@ void rotate(vector<int> &nums, int k)
     int n = nums.size();
     if (n == 0 || k == 0)
         return;
-
     k %= n;
     reverse(nums.begin(), nums.end());
     reverse(nums.begin(), nums.begin() + k);
-    reverse(nums.begin(), nums.end());
+    reverse(nums.begin() + k, nums.end());
 }
 
 // 链表
@@ -305,13 +215,12 @@ struct ListNode
     ListNode(int x, ListNode *next) : val(x), next(next) {}
 };
 
-
 // 1. 反转链表
 ListNode *reverseList(ListNode *head)
 {
     ListNode *prev = nullptr;
     ListNode *cur = head;
-    while(cur!=nullptr)
+    while (cur != nullptr)
     {
         ListNode *next = cur->next;
         cur->next = prev;
@@ -322,8 +231,283 @@ ListNode *reverseList(ListNode *head)
 }
 
 // 2. 环形链表
-bool hasCycle(ListNode* head) 
+bool hasCycle(ListNode *head)
 {
-    ListNode* slow=head;
+    ListNode *slow = head;
     ListNode *fast = head;
+    while (fast != nullptr && fast->next != nullptr)
+    {
+        slow = slow->next;
+        fast = fast->next->next;
+        if (fast == slow)
+        {
+            return true;
+        }
+    }
+    return false;
 }
+
+// 3. 相交链表
+ListNode *getIntersectionNode(ListNode *headA, ListNode *headB)
+{
+    ListNode *pa = headA;
+    ListNode *pb = headB;
+    while (pa != pb)
+    {
+        pa = (pa == nullptr) ? headB : pa->next;
+        pb = (pb == nullptr) ? headA : pb->next;
+    }
+    return pa;
+}
+
+// 4. 合并两个有序链表
+ListNode *mergeTwoLists(ListNode *list1, ListNode *list2)
+{
+    ListNode dummy(0);
+    ListNode *cur = &dummy;
+    while (list1 != nullptr && list2 != nullptr)
+    {
+        if (list1->val < list2->val)
+        {
+            cur->next = list1;
+            list1 = list1->next;
+        }
+        else
+        {
+            cur->next = list2;
+            list2 = list2->next;
+        }
+        cur = cur->next;
+    }
+
+    if (list1 != nullptr)
+        cur->next = list1;
+    else
+        cur->next = list2;
+
+    return dummy.next;
+}
+
+// 5. 删除链表倒数第N个节点
+ListNode *removeNthFromEnd(ListNode *head, int n)
+{
+    ListNode dummy(0);
+    dummy.next = head;
+    ListNode *slow = &dummy;
+    ListNode *fast = &dummy;
+    for (int i = 0; i < n; i++)
+    {
+        fast = fast->next;
+    }
+    while (fast->next != nullptr)
+    {
+        slow = slow->next;
+        fast = fast->next;
+    }
+    ListNode *del = slow->next;
+    slow->next = slow->next->next;
+    delete del;
+
+    return dummy.next;
+}
+
+// 二叉树
+struct TreeNode
+{
+    int val;
+    TreeNode *left;
+    TreeNode *right;
+    TreeNode() : val(0), left(nullptr), right(nullptr) {}
+    TreeNode(int x) : val(x), left(nullptr), right(nullptr) {}
+    TreeNode(int x, TreeNode *left, TreeNode *right) : val(x), left(left), right(right) {}
+};
+
+// 1. 二叉树的中序遍历
+vector<int> inorderTraversal(TreeNode *root)
+{
+    vector<int> res;
+    inorder(root, res);
+    return res;
+}
+
+void inorder(TreeNode *root, vector<int> &res)
+{
+    if (!root)
+        return;
+    inorder(root->left, res);
+    res.push_back(root->val);
+    inorder(root->right, res);
+}
+
+// 2. 二叉树的层序遍历
+vector<vector<int>> levelOrder(TreeNode *root)
+{
+    vector<vector<int>> res;
+    if (!root)
+        return res;
+
+    queue<TreeNode *> q;
+    q.push(root);
+    while (!q.empty())
+    {
+        int levelSize = q.size(); // 当前层的节点数
+        vector<int> levelRes;
+        for (int i = 0; i < levelSize; i++)
+        {
+            TreeNode *cur = q.front();
+            q.pop();
+            levelRes.push_back(cur->val);
+            if (cur->left != nullptr)
+                q.push(cur->left);
+            if (cur->right != nullptr)
+                q.push(cur->right);
+        }
+        res.push_back(levelRes);
+    }
+    return res;
+}
+
+// 3. 二叉树的最大深度
+int maxDepth(TreeNode *root)
+{
+    if (!root)
+        return 0;
+    int leftDepth = maxDepth(root->left);
+    int rightDepth = maxDepth(root->right);
+    return max(leftDepth, rightDepth) + 1;
+}
+
+// 4. 反转二叉树
+TreeNode *invertTree(TreeNode *root)
+{
+    if (!root)
+        return root;
+    TreeNode *temp = root->left;
+    root->left = root->right;
+    root->right = temp;
+    invertTree(root->left);
+    invertTree(root->right);
+
+    return root;
+}
+
+// 5. 对称二叉树
+bool isSymmetric(TreeNode *root)
+{
+    if (!root)
+        return true;
+    return isMirror(root->left, root->right);
+}
+
+bool isMirror(TreeNode *a, TreeNode *b)
+{
+    if (a == nullptr && b == nullptr)
+        return true;
+    if (a == nullptr || b == nullptr)
+        return false;
+    return a->val == b->val && isMirror(a->left, b->right) && isMirror(a->right, b->left);
+}
+
+void quicksort(int arr[], int l, int r)
+{
+    if (l >= r)
+        return;
+
+    int i = l, j = r;
+    int key = arr[l];
+
+    // 右找小,左找大
+    while (i < j)
+    {
+        while (i < j && arr[j] >= key)
+        {
+            j--;
+        }
+        arr[i] = arr[j];
+
+        while (i < j && arr[i] <= key)
+        {
+            i++;
+        }
+        arr[j] = arr[i];
+    }
+    arr[i] = key;
+    quicksort(arr, l, i - 1);
+    quicksort(arr, i + 1, r);
+}
+
+// [l,mid] [mid+1,r] 合并两个有序数组
+void merge(int arr[], int l, int mid, int r, int temp[])
+{
+    int i = l;
+    int j = mid + 1;
+    int k = 0;
+    while (i <= mid && j <= r)
+    {
+        if (arr[i] <= arr[j])
+            temp[k++] = arr[i++];
+        else
+            temp[k++] = arr[j++];
+    }
+
+    while (i <= mid)
+        temp[k++] = arr[i++];
+    while (j <= r)
+        temp[k++] = arr[j++];
+
+    for (int i = l, k = 0; i <= r; i++, k++)
+        arr[i] = temp[k];
+}
+
+void mergesort(int arr[], int l, int r, int temp[])
+{
+    if (l >= r)
+        return;
+    int mid = (l + r) / 2;
+    mergesort(arr, l, mid, temp);
+    mergesort(arr, mid + 1, r, temp);
+    merge(arr, l, mid, r, temp);
+}
+
+class string
+{
+public:
+    string(const char *str = "")
+    {
+        _size = strlen(str);
+        _capacity = _size;
+        _str = new char[_capacity + 1];
+        strcpy(_str, str);
+    }
+
+    void swap(string& s)
+    {
+        std::swap(_str, s._str);
+        std::swap(_size, s._size);
+        std::swap(_capacity, s._capacity);
+    }
+
+    string(const string& s)
+    {
+        string tmp(s._str);
+        swap(tmp);
+    }
+
+    string& operator=(string tmp)
+    {
+        swap(tmp);
+        return *this;
+    }
+
+    ~string()
+    {
+        delete[] _str;
+        _str = nullptr;
+        _size = _capacity = 0;
+    }
+
+private:
+    char *_str;
+    int _size;
+    int _capacity;
+};
