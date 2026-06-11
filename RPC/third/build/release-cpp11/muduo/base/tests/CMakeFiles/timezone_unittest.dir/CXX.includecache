@@ -1,0 +1,42 @@
+#IncludeRegexLine: ^[ 	]*[#%][ 	]*(include|import)[ 	]*[<"]([^">]+)([">])
+
+#IncludeRegexScan: ^.*$
+
+#IncludeRegexComplain: ^$
+
+#IncludeRegexTransform: 
+
+/home/zsy/code/l_code/RPC/third/muduo/muduo/base/TimeZone.h
+muduo/base/copyable.h
+/home/zsy/code/l_code/RPC/third/muduo/muduo/base/muduo/base/copyable.h
+muduo/base/Types.h
+/home/zsy/code/l_code/RPC/third/muduo/muduo/base/muduo/base/Types.h
+memory
+-
+time.h
+-
+
+/home/zsy/code/l_code/RPC/third/muduo/muduo/base/Types.h
+stdint.h
+-
+string.h
+-
+string
+-
+assert.h
+-
+
+/home/zsy/code/l_code/RPC/third/muduo/muduo/base/copyable.h
+
+/home/zsy/code/l_code/RPC/third/muduo/muduo/base/tests/TimeZone_unittest.cc
+muduo/base/TimeZone.h
+/home/zsy/code/l_code/RPC/third/muduo/muduo/base/tests/muduo/base/TimeZone.h
+muduo/base/Types.h
+/home/zsy/code/l_code/RPC/third/muduo/muduo/base/tests/muduo/base/Types.h
+assert.h
+-
+stdio.h
+-
+string.h
+-
+
