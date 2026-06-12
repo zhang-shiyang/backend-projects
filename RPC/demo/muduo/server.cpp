@@ -57,3 +57,10 @@ private:
     muduo::net::EventLoop _baseloop;
     muduo::net::TcpServer _server;
 };
+
+int main()
+{
+    DictServer server(9090);
+    server.start();
+    return 0;
+}
