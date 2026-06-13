@@ -17,6 +17,7 @@ namespace rpc
         virtual std::string serialize() = 0;
         virtual bool unserialize(const std::string &msg) = 0;
         virtual bool check() = 0;
+
     private:
         MType _mtype;
         std::string _rid;
@@ -54,5 +55,36 @@ namespace rpc
     using ConnectionCallback = std::function<void(const BaseConnection::ptr &)>;
     using CloseCallback = std::function<void(const BaseConnection::ptr &)>;
     using MessageCallback = std::function<void(const BaseConnection::ptr &, BaseMessage::ptr &)>;
-    
+
+    class BaseServer
+    {
+    public:
+        using ptr = std::shared_ptr<BaseServer>;
+        virtual void setConnectionCallback(const ConnectionCallback &cb) { _cb_connection = cb; }
+        virtual void setCloseCallback(const CloseCallback &cb) { _cb_close = cb; }
+        virtual void setMessageCallback(const MessageCallback &cb) { _cb_message = cb; }
+        virtual void start() = 0;
+    protected:
+        ConnectionCallback _cb_connection;
+        CloseCallback _cb_close;
+        MessageCallback _cb_message;
+    };
+
+    class BaseClient
+    {
+    public:
+        using ptr = std::shared_ptr<BaseClient>;
+        virtual void setConnectionCallback(const ConnectionCallback &cb) { _cb_connection = cb; }
+        virtual void setCloseCallback(const CloseCallback &cb) { _cb_close = cb; }
+        virtual void setMessageCallback(const MessageCallback &cb) { _cb_message = cb; }
+        virtual void connect() = 0;
+        virtual void shutdown() = 0;
+        virtual bool send(const BaseMessage::ptr &) = 0;
+        virtual BaseConnection::ptr connection() = 0;
+        virtual bool connected() = 0;
+    protected:
+        ConnectionCallback _cb_connection;
+        CloseCallback _cb_close;
+        MessageCallback _cb_message;
+    };
 }
