@@ -194,5 +194,93 @@ namespace rpc
 
     class TopicResponse: public JsonResponse
     {
+    public:
+        using ptr = std::shared_ptr<TopicResponse>;
+    };
+
+    class ServiceResponse:public JsonResponse
+    {
+    public:
+        using ptr = std::shared_ptr<ServiceResponse>;
+        virtual bool check() override
+        {
+            if(_body[KEY_RCODE].isNull()==true || _body[KEY_RCODE].isIntegral()==false)
+            {
+                ELOG("响应中没有响应状态码或状态码类型错误！");
+                return false;
+            }
+            if(_body[KEY_OPTYPE].isNull()==true || _body[KEY_OPTYPE].isIntegral()==false)
+            {
+                ELOG("响应中没有操作类型或操作类型的类型错误！");
+                return false;
+            }
+            if(_body[KEY_OPTYPE].asInt()==(int)(ServiceOptype::SERVICE_DISCOVER) && 
+            (_body[KEY_METHOD].isNull()==true || _body[KEY_METHOD].isString()==false ||
+            _body[KEY_HOST].isNull()==true || _body[KEY_HOST].isArray()==false))
+            {
+                ELOG("服务发现响应中响应信息字段错误！");
+                return false;
+            }
+            return true;
+        }
+
+        ServiceOptype optype() { return (ServiceOptype)_body[KEY_OPTYPE].asInt(); }
+        void setOptype(ServiceOptype optype) { _body[KEY_OPTYPE] = (int)optype; }
+        std::string method() { return _body[KEY_METHOD].asString(); }
+        void setMethod(const std::string &method) { _body[KEY_METHOD] = method; }
+        void setHost(std::vector<Address> addrs)
+        {
+            for(auto& addr:addrs)
+            {
+                Json::Value val;
+                val[KEY_HOST_IP] = addr.first;
+                val[KEY_HOST_PORT]=addr.second;
+                _body[KEY_HOST].append(val);
+            }
+        }
+        std::vector<Address> hosts()
+        {
+            std::vector<Address> addrs;
+            int sz = _body[KEY_HOST].size();
+            for (int i = 0; i < sz;i++)
+            {
+                Address addr;
+                addr.first = _body[KEY_HOST][KEY_HOST_IP].asString();
+                addr.second = _body[KEY_HOST][KEY_HOST_PORT].asInt();
+                addrs.push_back(addr);
+            }
+            return addrs;
+        }
+    };
+
+    // 实现一个消息对象的生产工厂
+    class MessageFactory
+    {
+    public:
+        static BaseMessage::ptr create(MType mtype)
+        {
+            switch(mtype)
+            {
+                case MType::REQ_RPC:
+                    return std::make_shared<RpcRequest>();
+                case MType::RSP_RPC:
+                    return std::make_shared<RpcResponse>();
+                case MType::REQ_TOPIC:
+                    return std::make_shared<TopicRequest>();
+                case MType::RSP_TOPIC:
+                    return std::make_shared<TopicResponse>();
+                    case MType::REQ_SERVICE:
+                    return std::make_shared<ServiceRequest>();
+                    case MType::RSP_SERVICE:
+                    return std::make_shared<ServiceResponse>();
+            }
+            return BaseMessage::ptr();
+        }
+
+        template<typename T ,typename ...Args>
+        static std::shared_ptr<T> create(Args&& ...args)
+        {
+            return std::make_shared<T>(std::forward(args)...);
+        }
     };
 }
