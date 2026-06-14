@@ -4,7 +4,7 @@
 
 namespace rpc
 {
-    #define KEY_METHOR "method"
+    #define KEY_METHOD "method"
     #define KEY_PARAMS "parameters"
     #define KEY_TOPIC_KEY "topic_key"
     #define KEY_TOPIC_MSG "topic_msg"
