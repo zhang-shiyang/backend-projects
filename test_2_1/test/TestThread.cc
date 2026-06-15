@@ -1,40 +1,77 @@
+
 #include <iostream>
-#include <unistd.h>
-#include <sys/types.h>
 #include <pthread.h>
-// #include<thread> // C++
-#include <string.h>
-#include <vector>
-#include<signal.h>
-#include<sys/wait.h>
+#include <unistd.h>
 
-
-// 共享同一块内存空间
-int *p = nullptr;
-
-void *threadrun(void *args)
+void *thread_run(void *arg)
 {
-    int a = 123;
-    p = &a;
-    while(true)
-    {
-        sleep(1);
-    }
+    pthread_detach(pthread_self());
+    std::cout << static_cast<const char *>(arg) << std::endl;
+
+    return nullptr;
 }
 
 int main()
 {
     pthread_t tid;
-    pthread_create(&tid, nullptr, threadrun, nullptr);
-
-    while(true)
+    if (pthread_create(&tid, nullptr, thread_run, (void*)"thread-1") != 0)
     {
-        std::cout << "*p: " << *p << std::endl;
+        std::cout << "create thread error" << std::endl;
+        return 1;
     }
 
-    pthread_join(tid, nullptr);
-    return 0;
+    int ret = 0;
+    sleep(1); ///很重要, 要让线程先分离, 再等待 
+
+    if(pthread_join(tid,nullptr)==0)
+    {
+        std::cout << "pthread wait success" << std::endl;
+    }
+    else 
+    {
+        std::cout << "pthread wait failed" << std::endl;
+        ret = 1;
+    }
+
+    return ret;
 }
+
+// #include <iostream>
+// #include <unistd.h>
+// #include <sys/types.h>
+// #include <pthread.h>
+// // #include<thread> // C++
+// #include <string.h>
+// #include <vector>
+// #include <signal.h>
+// #include <sys/wait.h>
+
+// // 共享同一块内存空间
+// int *p = nullptr;
+
+// void *threadrun(void *args)
+// {
+//     int a = 123;
+//     p = &a;
+//     while(true)
+//     {
+//         sleep(1);
+//     }
+// }
+
+// int main()
+// {
+//     pthread_t tid;
+//     pthread_create(&tid, nullptr, threadrun, nullptr);
+
+//     while(true)
+//     {
+//         std::cout << "*p: " << *p << std::endl;
+//     }
+
+//     pthread_join(tid, nullptr);
+//     return 0;
+// }
 
 // // 进程间通信
 // #define STACK_SIZE (1024*1024)
@@ -79,8 +116,6 @@ int main()
 //     free(stack);
 //     return 0;
 // }
-
-
 
 // 1. main函数结束，代表主线程结束，一般也代表进程结束
 // 2. 新线程对应的入口函数，运行结束，代表当前线程运行结束
@@ -174,8 +209,6 @@ int main()
 //     // pthread_exit(res);
 // }
 
-
-
 // 线程终止的问题
 // 1. 线程的入口函数, 进行return就是线程终止
 // 2. 线程不能用exit()终止, exit是终止进程的, 用pthread_exit()
@@ -217,13 +250,10 @@ int main()
 //     }
 // }
 
-// // 获取线程的ID与名字
-// int flag = 100;
-
-// void showid(pthread_t& tid)
-// {
-//     printf("tid: 0x%lx\n", tid);
-// }
+// #include <iostream>
+// #include <pthread.h>
+// #include <string.h>
+// #include <unistd.h>
 
 // std::string FormatID(const pthread_t &tid)
 // {
@@ -232,40 +262,36 @@ int main()
 //     return id;
 // }
 
-// void* routine(void* args)
+// void *routine(void *args)
 // {
+//     sleep(1);
 //     std::string name = static_cast<const char *>(args);
 //     pthread_t tid = pthread_self();
-//     int cnt = 5;
-//     while(cnt)
-//     {
-//         std::cout << "我是新线程, 我的名字: " << name << " 我的ID: "
-//                   << FormatID(tid) << std::endl;
-//         sleep(1);
-//         cnt--;
-//         flag++;
-//     }
-//     return (void *)123; // 新线程退出时候的退出码
+//     std::cout << "我是新线程: " << name << ", 我的ID: "
+//               << FormatID(tid) << std::endl;
+
+//     return (void *)123;
 // }
 
 // int main()
 // {
-//     pthread_t tid;
-//     int n = pthread_create(&tid, nullptr, routine, (void *)"thread-1");
-
-//     showid(tid);
-
-//     int cnt = 5;
-//     while(cnt)
-//     {
-//         std::cout << "我是main线程, 我的名字: main thread" << " 我的ID: "
-//         << FormatID(pthread_self()) << " 我的flag: " << flag << std::endl;
-//         cnt--;
-//     }
+//     pthread_t tid; // 新线程的ID
+//     pthread_create(&tid, nullptr, routine, (void *)"thread-1");
+//     std::cout << "我是线程: main, " << "我的ID: "
+//               << FormatID(pthread_self())
+//               << std::endl;
 
 //     void *ret = nullptr;
-//     pthread_join(tid, &ret); // 线程等待
-//     std::cout << "新线程的返回值: " << (long long int)ret << std::endl;
+//     int n = pthread_join(tid, &ret);
+//     if (n == 0)
+//     {
+//         std::cout << "thread-1线程等待成功!" << std::endl;
+//     }
+//     else
+//     {
+//         std::cout << "thread-1线程等待失败!" << std::endl;
+//     }
+//     std::cout << "thread-1线程的返回值: " << (long long int)ret << std::endl;
 
 //     return 0;
 // }
@@ -300,9 +326,7 @@ int main()
 //     while (true)
 //     {
 //         sleep(1);
-//         std::cout << "我是新进程: " << name << ", pid: " << getpid() << std::endl;
-//         // int a = 10; // 线程出现异常会结束整个进程
-//         // a /= 0;
+//         std::cout << "我是新线程: " << name << ", tid: " << pthread_self() << std::endl;
 //     }
 
 //     return nullptr;
@@ -315,7 +339,7 @@ int main()
 
 //     while (true)
 //     {
-//         std::cout << "我是主线程..." << ", pid" << getpid() << std::endl;
+//         std::cout << "我是主线程: main" << ", tid: " << pthread_self() << std::endl;
 //         sleep(1);
 //     }
 

@@ -209,7 +209,6 @@ public:
                 return false;
             else if (subid == 0)
             {
-                sleep(1);
                 // 子进程
                 // 让子进程关闭自己继承下来的，他的哥哥进程的w端关闭就行了
                 _cm.CloseAll();
@@ -221,7 +220,6 @@ public:
             }
             else
             {
-                sleep(1);
                 // 父进程
                 // 3.关闭不需要的文件描述符
                 close(pipefd[0]);

@@ -261,45 +261,145 @@
 //     return 0;
 // }
 
-#include <cstdio>
-#include <cstdlib>
+// #include <cstdio>
+// #include <cstdlib>
+// #include <unistd.h>
+// #include <pthread.h>
+
+// int ticket = 100;
+// pthread_mutex_t mutex;
+
+// void *route(void *arg)
+// {
+//     char *id = (char *)arg;
+//     while (1)
+//     {
+//         pthread_mutex_lock(&mutex);
+//         if (ticket > 0)
+//         {
+//             usleep(1000);
+//             printf("%s selles ticket: %d\n", id, ticket);
+//             ticket--;
+//             pthread_mutex_unlock(&mutex);
+//         }
+//         else
+//         {
+//             pthread_mutex_unlock(&mutex);
+//             break;
+//         }
+//     }
+
+//     return nullptr;
+// }
+
+// int main()
+// {
+//     pthread_t t1, t2, t3, t4;
+//     pthread_mutex_init(&mutex, NULL);
+
+//     pthread_create(&t1, NULL, route, (void *)"thread 1");
+//     pthread_create(&t2, NULL, route, (void *)"thread 2");
+//     pthread_create(&t3, NULL, route, (void *)"thread 3");
+//     pthread_create(&t4, NULL, route, (void *)"thread 4");
+
+//     pthread_join(t1, NULL);
+//     pthread_join(t2, NULL);
+//     pthread_join(t3, NULL);
+//     pthread_join(t4, NULL);
+//     pthread_mutex_destroy(&mutex);
+
+//     return 0;
+// }
+
+// #include <cstdio>
+// #include <cstdlib>
+// #include <unistd.h>
+// #include <pthread.h>
+// #include "Mutex.hpp"
+
+// using namespace MutexModule;
+
+// int ticket = 100;
+// Mutex mutex;
+
+// void *route(void *arg)
+// {
+//     char *id = (char *)arg;
+//     while (1)
+//     {
+//         LockGuard lockguard(mutex);
+//         if (ticket > 0)
+//         {
+//             usleep(1000);
+//             printf("%s selles ticket: %d\n", id, ticket);
+//             ticket--;
+//         }
+//         else
+//         {
+//             break;
+//         }
+//     }
+
+//     return nullptr;
+// }
+
+// int main()
+// {
+//     pthread_t t1, t2, t3, t4;
+
+//     pthread_create(&t1, NULL, route, (void *)"thread 1");
+//     pthread_create(&t2, NULL, route, (void *)"thread 2");
+//     pthread_create(&t3, NULL, route, (void *)"thread 3");
+//     pthread_create(&t4, NULL, route, (void *)"thread 4");
+
+//     pthread_join(t1, NULL);
+//     pthread_join(t2, NULL);
+//     pthread_join(t3, NULL);
+//     pthread_join(t4, NULL);
+
+//     return 0;
+// }
+
+#include <iostream>
+#include <string.h>
 #include <unistd.h>
 #include <pthread.h>
 
-int ticket = 100;
+// 静态初始化条件变量 + 互斥锁
+pthread_cond_t cond = PTHREAD_COND_INITIALIZER;
+pthread_mutex_t mutex = PTHREAD_MUTEX_INITIALIZER;
 
-void *route(void *arg)
+// 等待被唤醒的线程
+void *active(void *arg)
 {
-    char *id = (char *)arg;
-    while(1)
+    std::string name = static_cast<const char *>(arg);
+    while (true)
     {
-        if(ticket>0)
-        {
-            usleep(1000);
-            printf("%s selles ticket: %d\n", id, ticket);
-            ticket--;
-        }
-        else 
-        {
-            break;
-        }
+        pthread_mutex_lock(&mutex);
+        // 等待唤醒，期间自动释放锁
+        pthread_cond_wait(&cond, &mutex);
+        std::cout << name << " 活动..." << std::endl;
+        pthread_mutex_unlock(&mutex);
     }
-
-    return nullptr;
 }
 
 int main()
 {
-    pthread_t t1, t2, t3, t4;
-    pthread_create(&t1, NULL, route, (void *)"thread 1");
-    pthread_create(&t2, NULL, route, (void *)"thread 2");
-    pthread_create(&t3, NULL, route, (void *)"thread 3");
-    pthread_create(&t4, NULL, route, (void *)"thread 4");
+    pthread_t t1, t2; // 出参
+    // 创建两个等待线程
+    pthread_create(&t1, NULL, active, (void *)"thread-1");
+    pthread_create(&t2, NULL, active, (void *)"thread-2");
 
+    sleep(3);
+    // 每隔1秒广播唤醒所有
+    while (true)
+    {
+        pthread_cond_broadcast(&cond);
+        // pthread_cond_signal(&cond);
+        sleep(1);
+    }
     pthread_join(t1, NULL);
     pthread_join(t2, NULL);
-    pthread_join(t3, NULL);
-    pthread_join(t4, NULL);
 
     return 0;
 }

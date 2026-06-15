@@ -1,9 +1,9 @@
-#include<iostream>
-#include<string>
-#include<memory>
-#include"Common.hpp"
-#include"Socket.hpp"
-#include"Protocol.hpp"
+#include <iostream>
+#include <string>
+#include <memory>
+#include "Common.hpp"
+#include "Socket.hpp"
+#include "Protocol.hpp"
 
 using namespace SocketModule;
 
@@ -13,7 +13,7 @@ void Usage(std::string proc)
 }
 
 // 从控制台读取数据
-void GetDaTaFromStdin(int* x,int* y ,char* oper)
+void GetDaTaFromStdin(int *x, int *y, char *oper)
 {
     std::cout << "Please Enter x: ";
     std::cin >> *x;
@@ -24,9 +24,9 @@ void GetDaTaFromStdin(int* x,int* y ,char* oper)
 }
 
 // ./client server_ip server_port
-int main(int argc,char* argv[])
+int main(int argc, char *argv[])
 {
-    if(argc!=3)
+    if (argc != 3)
     {
         Usage(argv[0]);
         exit(USAGE_ERR);
@@ -40,7 +40,7 @@ int main(int argc,char* argv[])
     client->BuildTcpClientSocketMethod();
 
     // 2. 连接服务器
-    if(client->Connect(server_ip,server_port)!=0)
+    if (client->Connect(server_ip, server_port) != 0)
     {
         std::cerr << "connect error" << std::endl;
         exit(CONNECT_ERR);
@@ -51,7 +51,7 @@ int main(int argc,char* argv[])
     std::string resp_buffer;
 
     // 4. 循环交互
-    while(true)
+    while (true)
     {
         int x, y;
         char oper;
@@ -63,7 +63,7 @@ int main(int argc,char* argv[])
 
         // 接收并解析响应
         Response resp;
-        if(!protocol->GetResponse(client, resp_buffer, &resp))
+        if (!protocol->GetResponse(client, resp_buffer, &resp))
             break;
 
         resp.ShowResult();

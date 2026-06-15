@@ -32,7 +32,7 @@ public:
         pthread_mutex_lock(&_mutex); // 加锁
 
         // 队列满, 生产者休眠等待
-        while (isFull())             
+        while (isFull())
         {
             _psleep_num++;
             std::cout << "生产者休眠, _psleep_num: " << _psleep_num << std::endl;
@@ -41,7 +41,7 @@ public:
         }
 
         // 放入数据
-        _q.push(in); 
+        _q.push(in);
 
         // 有等待的消费者, 唤醒
         if (_csleep_num > 0)
@@ -54,12 +54,12 @@ public:
     }
 
     // 消费者: 出队
-    T Pop() 
+    T Pop()
     {
         pthread_mutex_lock(&_mutex); // 加锁
 
         // 队列空, 消费者休眠等待
-        while (isEmpty())           
+        while (isEmpty())
         {
             _csleep_num++;
             std::cout << "消费者休眠, _csleep_num: " << _csleep_num << std::endl;
@@ -69,7 +69,7 @@ public:
 
         // 取出数据
         T data = _q.front();
-        _q.pop(); 
+        _q.pop();
 
         // 有等待的生产者, 唤醒
         if (_psleep_num > 0)
@@ -96,8 +96,8 @@ private:
     int _csleep_num;  // 休眠消费者数量
     int _psleep_num;  // 休眠生产者数量
 
-    pthread_mutex_t _mutex; // 互斥锁
-    pthread_cond_t _full_cond; // 队列满->生产者等待
+    pthread_mutex_t _mutex;     // 互斥锁
+    pthread_cond_t _full_cond;  // 队列满->生产者等待
     pthread_cond_t _empty_cond; // 队列空->消费者等待
 };
 

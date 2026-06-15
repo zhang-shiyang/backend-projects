@@ -31,24 +31,24 @@ public:
         _blank_sem.P();
         {
             LockGuard lockguard(_pmutex);
-            _rq[_p_step] = in; 
+            _rq[_p_step] = in;
             ++_p_step;
             _p_step %= _cap; // 维持环形特性
         }
-        _data_sem.V(); 
+        _data_sem.V();
     }
 
     // 消费者出队  出参out
-    void Pop(T *out)  
+    void Pop(T *out)
     {
-        _data_sem.P(); 
+        _data_sem.P();
         {
             LockGuard lockguard(_cmutex);
-            *out = _rq[_c_step]; 
+            *out = _rq[_c_step];
             ++_c_step;
             _c_step %= _cap;
         }
-        _blank_sem.V(); 
+        _blank_sem.V();
     }
 
 private:

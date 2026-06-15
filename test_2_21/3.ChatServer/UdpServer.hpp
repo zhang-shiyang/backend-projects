@@ -43,9 +43,9 @@ public:
         LOG(LogLevel::INFO) << "socket success, sockfd: " << _sockfd;
 
         // 2. 绑定本机IP和端口
-        struct sockaddr_in local;     
-        bzero(&local, sizeof(local)); 
-        local.sin_family = AF_INET;   
+        struct sockaddr_in local;
+        bzero(&local, sizeof(local));
+        local.sin_family = AF_INET;
         local.sin_port = htons(_port);      // 端口转网络字节序
         local.sin_addr.s_addr = INADDR_ANY; // 绑定所有网卡
 
@@ -72,8 +72,9 @@ public:
             ssize_t s = recvfrom(_sockfd, buffer, sizeof(buffer) - 1, 0, (struct sockaddr *)&peer, &len);
             if (s > 0)
             {
-                InetAddr client(peer); 
+                InetAddr client(peer);
                 buffer[s] = 0;
+                // 2. 调用回调函数处理业务
                 _func(_sockfd, buffer, client);
             }
         }
@@ -84,9 +85,8 @@ public:
     }
 
 private:
-    int _sockfd;    // socket 文件描述符
-    uint16_t _port; // 服务器端口号
-    bool _isrunning;
-
-    func_t _func; // 服务器的回调函数
+    int _sockfd;     // 套接字文件描述符
+    uint16_t _port;  // 服务器端口
+    bool _isrunning; // 运行状态
+    func_t _func;    // 业务处理回调
 };

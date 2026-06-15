@@ -18,38 +18,38 @@ namespace ns_model
     using namespace LogModule;
     using namespace UtilModule;
 
-    // 题目结构体：单题完整信息
+    // 单题信息
     struct Question
     {
-        std::string number; // 题目编号
-        std::string title;  // 题目标题
+        std::string number; // 编号
+        std::string title;  // 标题
         std::string star;   // 难度
         int cpu_limit;      // CPU时间限制
         int mem_limit;      // 内存限制
-        std::string desc;   // 题目描述
+        std::string desc;   // 描述
         std::string header; // 代码模板
         std::string tail;   // 测试用例
     };
 
     // MySQL 配置
-    const std::string oj_questions = "oj_questions";
-    const std::string host = "127.0.0.1";
-    const std::string user = "oj_client";
-    const std::string passwd = "123456";
-    const std::string db = "oj";
-    const int port = 3306;
+    const std::string oj_questions = "oj_questions"; // 表名
+    const std::string host = "127.0.0.1";            // 主机IP
+    const std::string user = "oj_client";            // 用户名
+    const std::string passwd = "123456";             // 密码
+    const std::string db = "oj";                     // 库名
+    const int port = 3306;                           // 端口
 
-    // MySQL 数据模型层
+    // MySQL数据模型层
     class Model
     {
     public:
         Model() = default;
         ~Model() = default;
 
-        // 执行SQL查询, 返回题目列表   出参out
+        // 执行SQL查询, 返回题目列表
         bool QueryMySql(const std::string &sql, std::vector<Question> *out)
         {
-            // 初始化MySQL句柄
+            // 连接数据库
             MYSQL *my = mysql_init(nullptr);
             if (nullptr == mysql_real_connect(my, host.c_str(), user.c_str(), passwd.c_str(), db.c_str(), port, nullptr, 0))
             {
@@ -61,7 +61,7 @@ namespace ns_model
             mysql_set_character_set(my, "utf8mb4");
             LOG(LogLevel::INFO) << "连接数据库成功!";
 
-            // 执行SQL
+            // 执行SQL语句
             if (0 != mysql_query(my, sql.c_str()))
             {
                 LOG(LogLevel::WARNING) << sql << " execute error!";
@@ -82,7 +82,7 @@ namespace ns_model
             for (int i = 0; i < rows; i++)
             {
                 // 获取一行数据
-                MYSQL_ROW row = mysql_fetch_row(res); 
+                MYSQL_ROW row = mysql_fetch_row(res);
                 Question q;
                 q.number = row[0];
                 q.title = row[1];
@@ -113,12 +113,14 @@ namespace ns_model
         // 根据题号获取单题
         bool GetOneQuestion(const std::string &number, Question *q)
         {
+            // 拼接SQL：查询指定题号的题目
             std::string sql = "select * from " + oj_questions + " where number='" + number + "'";
             std::vector<Question> result;
 
+            // 执行查询，结果唯一则赋值返回
             if (QueryMySql(sql, &result) && result.size() == 1)
             {
-                *q = result[0];
+                *q = result[0]; // 查询成功，把题目数据输出
                 return true;
             }
             return false;

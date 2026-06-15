@@ -48,7 +48,7 @@ public:
     ~InetAddr() {}
 
 private:
-    struct sockaddr_in _addr; 
-    std::string _ip;          
-    uint16_t _port;          
+    struct sockaddr_in _addr; // 网络字节序地址结构
+    std::string _ip;          // 点分十进制IP
+    uint16_t _port;           // 主机字节序端口
 };

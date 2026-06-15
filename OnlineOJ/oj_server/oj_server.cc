@@ -8,7 +8,7 @@ using namespace ns_control;
 
 static Control *ctrl_ptr = nullptr;
 
-// 信号处理: 恢复所有离线机器
+// 信号处理函数: 恢复所有离线机器
 void Recovery(int signo)
 {
     ctrl_ptr->RecoveryMachine();
@@ -16,22 +16,22 @@ void Recovery(int signo)
 
 int main()
 {
-    // 注册信号: Ctrl+\ 触发机器上线
+    // 注册信号：按下 Ctrl+\ 触发机器重置上线
     signal(SIGQUIT, Recovery); 
 
     Server svr;
     Control ctrl;
     ctrl_ptr = &ctrl;
 
-    // 获取所有题目列表
+    // 路由1：获取所有题目列表页面
     svr.Get("/all_questions", [&ctrl](const Request &req, Response &resp)
     {
-        std::string html; // 出参
+        std::string html;
         ctrl.AllQuestions(&html);
         resp.set_content(html, "text/html; charset=utf-8"); 
     });
 
-    // 获取单题详情
+    // 路由2：获取指定题号的题目详情页
     svr.Get(R"(/question/(\d+))", [&ctrl](const Request &req, Response &resp)
     {
         std::string number = req.matches[1];
@@ -40,7 +40,7 @@ int main()
         resp.set_content(html,"text/html; charset=utf-8"); 
     });
 
-    // 提交判题
+    // 路由3：提交代码，进行判题
     svr.Post(R"(/judge/(\d+))", [&ctrl](const Request &req, Response &resp)
     {
         std::string number=req.matches[1];
@@ -49,9 +49,9 @@ int main()
         resp.set_content(result_json, "application/json;charset=utf-8"); 
     });
 
-    // 静态资源路径
+    // 设置静态资源目录
     svr.set_base_dir("./wwwroot");
-    // 启动服务
+    // 启动服务器，监听 8080 端口
     svr.listen("0.0.0.0", 8080);
 
     return 0;

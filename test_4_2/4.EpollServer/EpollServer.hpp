@@ -4,132 +4,131 @@
 #include <memory>
 #include <unistd.h>
 #include <sys/epoll.h>
-#include "Socket.hpp"
 #include "Log.hpp"
+#include "Socket.hpp"
 
-using namespace SocketModule;
 using namespace LogModule;
+using namespace SocketModule;
 
-class PollServer
+// Epoll 多路复用服务器
+class EpollServer
 {
-    const static int size = 64;
+    const static int size = 64; // 最大就绪事件数
     const static int defaultfd = -1;
 
 public:
-    PollServer(int port) : _listensock(std::make_unique<TcpSocket>()), _isrunning(false)
+    // 构造：初始化监听套接字 + epoll模型
+    EpollServer(int port)
+        : _listensock(std::make_unique<TcpSocket>()),
+          _isrunning(false),
+          _epfd(defaultfd)
     {
-        // 1. 创建listensocket
+        // 1. 创建并初始化监听socket
         _listensock->BuildTcpSocketMethod(port); // 3
-        // 2. 创建epoll模型
-        for (int i = 0; i < size; i++)
-        {
-            _fds[i].fd = defaultfd;
-            _fds[i].events = 0;
-            _fds[i].revents = 0;
-        }
 
-        _fds[0].fd = _listensock->Fd();
-        _fds[0].events = POLLIN;
+        // 2. 创建epoll实例
+        _epfd = epoll_create(256);
+        if (_epfd < 0)
+        {
+            LOG(LogLevel::FATAL) << "epoll_create error";
+            exit(EPOLL_CREATE_ERR);
+        }
+        LOG(LogLevel::INFO) << "epoll_create success: " << _epfd; // 4
+
+        // 3. 将监听fd加入epoll，关注读事件
+        struct epoll_event ev;
+        ev.events = EPOLLIN;
+        ev.data.fd = _listensock->Fd();
+
+        int n = epoll_ctl(_epfd, EPOLL_CTL_ADD, _listensock->Fd(), &ev);
+        if (n < 0)
+        {
+            LOG(LogLevel::FATAL) << "add listensockfd failed";
+            exit(EPOLL_CTL_ERR);
+        }
     }
 
+    // 启动服务器
     void Start()
     {
-        int timeout = -1;
+        int timeout = -1; // -1：永久阻塞
         _isrunning = true;
+
         while (_isrunning)
         {
-            PrintFd();
-            int n = poll(_fds, size, timeout);
-            // rfds: 0000 0000
+            // 等待就绪事件
+            int n = epoll_wait(_epfd, _revs, size, timeout);
+
             switch (n)
             {
-            case -1:
-                LOG(LogLevel::ERROR) << "poll error";
-                break;
             case 0:
-                LOG(LogLevel::INFO) << "poll time out...";
+                LOG(LogLevel::DEBUG) << "timeout...";
+                break;
+            case -1:
+                LOG(LogLevel::ERROR) << "epoll error";
                 break;
             default:
-                // 有事件就绪,就不仅仅是新连接到来了吧？读事件就绪啊？
-                LOG(LogLevel::DEBUG) << "有事件就绪了..., n : " << n;
-                Dispatcher(); // 处理就绪的事件啊！
+                Dispatcher(n); // 处理就绪事件
                 break;
             }
         }
-
         _isrunning = false;
     }
 
-    // 事件派发器
-    void Dispatcher()
+    // 事件派发：新连接 / 客户端消息
+    void Dispatcher(int rnum)
     {
-        // 就不仅仅是新连接到来了吧？读事件就绪啊？ // 指定的文件描述符，在rfds里面，就证明该fd就绪了
-        for (int i = 0; i < size; i++)
+        LOG(LogLevel::DEBUG) << "event ready ...";
+        for (int i = 0; i < rnum; i++)
         {
-            if (_fds[i].fd == defaultfd)
-                continue;
-            // fd合法，不一定就绪
-            if (_fds[i].revents & POLLIN)
+            int sockfd = _revs[i].data.fd;
+            uint32_t revent = _revs[i].events;
+
+            // 读事件就绪
+            if (revent & EPOLLIN)
             {
-                // fd_array[i] 上面一定是读就绪了
-                // listensockfd 新连接到来，也是读事件就绪啊
-                // sockfd 数据到来，读事件就绪啊
-                if (_fds[i].fd == _listensock->Fd())
-                {
-                    // listensockfd 新连接到来
-                    Accepter();
-                }
+                if (sockfd == _listensock->Fd())
+                    Accepter(); // 监听fd：新连接
                 else
-                {
-                    // 普通的读事件就绪
-                    Recver(i);
-                }
+                    Recver(sockfd); // 通信fd：读数据
             }
-            // else if(_fds[i].revents & POLLOUT)
-            // {}
         }
     }
 
-    // 链接管理器
+    // 接受新连接，并加入epoll
     void Accepter()
     {
         InetAddr client;
-        int sockfd = _listensock->Accept(&client); // accept会不会阻塞?
-        if (sockfd >= 0)
+        std::shared_ptr<Socket> newSock = _listensock->Accept(&client);
+        if (!newSock)
+            return;
+
+        int sockfd = newSock->Fd();
+        LOG(LogLevel::INFO) << "get a new link, sockfd: "
+                            << sockfd << ", client is: " << client.StringAddr();
+
+        // 将新连接加入epoll监控
+        struct epoll_event ev;
+        ev.events = EPOLLIN;
+        ev.data.fd = sockfd;
+
+        int n = epoll_ctl(_epfd, EPOLL_CTL_ADD, sockfd, &ev);
+        if (n < 0)
         {
-            // 获取新链接到来成功, 然后呢？？能不能直接
-            // read/recv()， sockfd是否读就绪，我们不清楚
-            // 只有谁最清楚，未来sockfd上是否有事件就绪？select！
-            // 将新的sockfd，托管给select！
-            // 如何托管? 将新的fd放入辅助数组！
-            LOG(LogLevel::INFO) << "get a new link, sockfd: "
-                                << sockfd << ", client is: " << client.StringAddr();
-            int pos = 0;
-            for (; pos < size; pos++)
-            {
-                if (_fds[pos].fd == defaultfd)
-                    break;
-            }
-            if (pos == size)
-            {
-                LOG(LogLevel::WARNING) << "poll server full";
-                close(sockfd);
-            }
-            else
-            {
-                _fds[pos].fd = sockfd;
-                _fds[pos].events = POLLIN;
-                _fds[pos].revents = 0;
-            }
+            LOG(LogLevel::WARNING) << "add sockfd failed";
+        }
+        else
+        {
+            LOG(LogLevel::INFO) << "epoll_ctl add sockfd success: " << sockfd;
         }
     }
 
-    // IO处理器
-    void Recver(int pos)
+    // 读取客户端数据
+    void Recver(int sockfd)
     {
         char buffer[1024];
-        // 我在这里读取的时候，会不会阻塞?
-        ssize_t n = recv(_fds[pos].fd, buffer, sizeof(buffer) - 1, 0); // recv写的时候有bug吗？
+        ssize_t n = recv(sockfd, buffer, sizeof(buffer) - 1, 0);
+
         if (n > 0)
         {
             buffer[n] = 0;
@@ -137,51 +136,41 @@ public:
         }
         else if (n == 0)
         {
-            LOG(LogLevel::INFO) << "clien quit...";
-            // 2. 关闭fd
-            close(_fds[pos].fd);
-            // 1. 不要让select在关系这个fd了
-            _fds[pos].fd = defaultfd;
-            _fds[pos].events = 0;
-            _fds[pos].revents = 0;
+            // 客户端断开: 从epoll移除并关闭fd
+            LOG(LogLevel::INFO) << "client quit...";
+            int m = epoll_ctl(_epfd, EPOLL_CTL_DEL, sockfd, nullptr);
+            if (m > 0)
+            {
+                LOG(LogLevel::INFO) << "epoll_ctl remove sockfd success: " << sockfd;
+            }
+            close(sockfd);
         }
         else
         {
-            LOG(LogLevel::ERROR) << "recv error";
-            // 2. 关闭fd
-            close(_fds[pos].fd);
-            // 1. 不要让select在关系这个fd了
-            _fds[pos].fd = defaultfd;
-            _fds[pos].events = 0;
-            _fds[pos].revents = 0;
+            // 客户端出错: 从epoll移除并关闭fd
+            LOG(LogLevel::INFO) << "client quit...";
+            int m = epoll_ctl(_epfd, EPOLL_CTL_DEL, sockfd, nullptr);
+            if (m > 0)
+            {
+                LOG(LogLevel::INFO) << "epoll_ctl remove sockfd success: " << sockfd;
+            }
+            close(sockfd);
         }
     }
 
-    void PrintFd()
-    {
-        std::cout << "_fds[]: ";
-        for (int i = 0; i < size; i++)
-        {
-            if (_fds[i].fd == defaultfd)
-                continue;
-            std::cout << _fds[i].fd << " ";
-        }
-        std::cout << "\r\n";
-    }
-
+    // 停止服务
     void Stop()
     {
         _isrunning = false;
     }
 
-    ~PollServer()
+    ~EpollServer()
     {
     }
 
 private:
-    std::unique_ptr<Socket> _listensock; // 智能指针管理监听套接字
-    bool _isrunning;                     // 服务运行状态
+    std::unique_ptr<Socket> _listensock; // 监听套接字
+    bool _isrunning;                     // 运行状态
     int _epfd;                           // epoll文件描述符
-
-    struct epoll_event _revs[size]; // 存放epoll_wait返回的就绪事件数组
+    struct epoll_event _revs[size];      // 就绪事件缓冲区
 };

@@ -32,7 +32,7 @@ namespace ns_compile_and_run
         // 状态码转描述信息
         static std::string CodeToDesc(int code, const std::string &file_name)
         {
-            std::string desc; // 出参
+            std::string desc;
             switch (code)
             {
             case 0:
@@ -68,7 +68,7 @@ namespace ns_compile_and_run
         // 输出: JSON字符串(状态、描述、运行结果)
         static void Start(const std::string &in_json, std::string *out_json)
         {
-            Json::Value in_value; // 出参
+            Json::Value in_value;
             Json::Reader reader;
             reader.parse(in_json, in_value);
 
@@ -77,8 +77,8 @@ namespace ns_compile_and_run
             int cpu_limit = in_value["cpu_limit"].asInt();
             int mem_limit = in_value["mem_limit"].asInt();
 
-            int status_code = 0;
-            int run_result = 0;
+            int status_code = 0; // 状态码
+            int run_result = 0;  // 运行结果
             Json::Value out_value; // 出参
             std::string file_name;
 

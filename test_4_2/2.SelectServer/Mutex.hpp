@@ -39,22 +39,21 @@ namespace MutexModule
         }
 
     private:
-        pthread_mutex_t _mutex; // 原生互斥锁对象
+        pthread_mutex_t _mutex;
     };
 
-    // RAII 自动锁
+    // RAII 自动加解锁
     class LockGuard
     {
     public:
-        LockGuard(Mutex &mutex)
-            : _mutex(mutex)
+        LockGuard(Mutex &mutex) : _mutex(mutex)
         {
-            _mutex.Lock();
+            _mutex.Lock(); // 构造时加锁
         }
 
         ~LockGuard()
         {
-            _mutex.Unlock();
+            _mutex.Unlock(); // 析构时解锁
         }
 
     private:

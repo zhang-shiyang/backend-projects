@@ -1,5 +1,5 @@
-#include"Shm.hpp"
-#include"Fifo.hpp"
+#include "Shm.hpp"
+#include "Fifo.hpp"
 
 int main()
 {
@@ -12,9 +12,9 @@ int main()
     readerfile.OpenForRead();
 
     char *mem = (char *)shm.VirtualAddr();
-    while(true)
+    while (true)
     {
-        if(readerfile.Wait())
+        if (readerfile.Wait())
         {
             printf("%s\n", mem);
         }

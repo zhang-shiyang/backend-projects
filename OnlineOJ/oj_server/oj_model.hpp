@@ -17,26 +17,27 @@ namespace ns_model
     using namespace LogModule;
     using namespace UtilModule;
 
-    // 题目结构体: 单题完整信息
+    // 单题信息
     struct Question
     {
-        std::string number; // 题目编号
-        std::string title;  // 题目标题
+        std::string number; // 编号
+        std::string title;  // 标题
         std::string star;   // 难度
         int cpu_limit;      // CPU时间限制
         int mem_limit;      // 内存限制
-        std::string desc;   // 题目描述
+        std::string desc;   // 描述
         std::string header; // 代码模板
         std::string tail;   // 测试用例
     };
 
-    const std::string questions_list = "./questions/questions.list";
-    const std::string questions_path = "./questions/";
+    const std::string questions_list = "./questions/questions.list"; // 题目列表配置文件路径
+    const std::string questions_path = "./questions/";  // 所有题目所在的根目录
 
     // 数据模型层: 加载、管理、提供题目数据
     class Model
     {
     private:
+        // 题号 -> 题目信息
         std::unordered_map<std::string, Question> questions;
 
     public:
@@ -45,7 +46,7 @@ namespace ns_model
             assert(LoadQuestionList(questions_list));
         }
 
-        // 加载题库配置文件
+        // 加载题目列表文件
         bool LoadQuestionList(const std::string &questions_list)
         {
             std::ifstream in(questions_list);
@@ -55,10 +56,10 @@ namespace ns_model
                 return false;
             }
 
-            std::string line; // 出参
-            while (std::getline(in, line))
+            std::string line;
+            while (std::getline(in, line)) // 按行读取
             {
-                std::vector<std::string> tokens; // 出参
+                std::vector<std::string> tokens; // 字符串数组,存放分割内容
                 StringUtil::SplitString(line, &tokens, " ");
                 if (tokens.size() != 5)
                 {
@@ -86,7 +87,7 @@ namespace ns_model
             return true;
         }
 
-        // 获取全部题目   出参out
+        // 获取全部题目
         bool GetAllQuestions(std::vector<Question> *out)
         {
             if (questions.empty())
@@ -102,7 +103,7 @@ namespace ns_model
             return true;
         }
 
-        // 根据题号获取单题   出参q
+        // 根据题号获取单题
         bool GetOneQuestion(const std::string &number, Question *q)
         {
             auto it = questions.find(number);

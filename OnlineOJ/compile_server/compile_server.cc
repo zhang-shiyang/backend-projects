@@ -4,7 +4,6 @@
 using namespace ns_compile_and_run;
 using namespace httplib;
 
-// 帮助提示: 参数错误时打印用法
 void Usage(std::string proc)
 {
     std::cerr << "Usage: " << "\n\t" << proc << " port" << std::endl;
@@ -13,7 +12,6 @@ void Usage(std::string proc)
 // HTTP服务主入口: 提供在线编译运行接口
 int main(int argc, char *argv[])
 {
-    // 校验启动参数
     if (argc != 2)
     {
         Usage(argv[0]);
@@ -30,7 +28,6 @@ int main(int argc, char *argv[])
 
         if(!in_json.empty())
         {
-            // 调用核心编译运行服务
             CompileAndRun::Start(in_json,&out_json);
             resp.set_content(out_json,"application/json;charset=utf-8");
         } });

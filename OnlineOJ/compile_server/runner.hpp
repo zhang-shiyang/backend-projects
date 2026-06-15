@@ -23,7 +23,7 @@ namespace ns_runner
         Runner() = default;
         ~Runner() = default;
 
-        // 设置进程资源限制(CPU时间、内存大小)
+        // 设置进程资源限制
         static void SetProcLimit(int _cpu_limit, int _mem_limit)
         {
             // 设置CPU时长限制(秒)
@@ -39,7 +39,7 @@ namespace ns_runner
             setrlimit(RLIMIT_AS, &mem_rlimit);
         }
 
-        // 运行可执行程序, 返回运行状态码
+        // 运行可执行程序, 返回状态码
         static int Run(const std::string &file_name, int cpu_limit, int mem_limit)
         {
             std::string _execute = PathUtil::Exe(file_name);
@@ -89,7 +89,7 @@ namespace ns_runner
                 close(_stdout_fd);
                 close(_stderr_fd);
 
-                int status = 0; // 出参
+                int status = 0; 
                 waitpid(pid, &status, 0);
                 LOG(LogLevel::INFO) << "运行完毕, info: " << (status & 0x7F);
                 return status & 0x7F;

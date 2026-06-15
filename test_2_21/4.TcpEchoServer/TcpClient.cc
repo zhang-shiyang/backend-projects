@@ -80,7 +80,7 @@ using namespace ThreadModule;
 int sockfd = 0;
 pthread_t recv_tid;
 
-// 接收线程: 循环读取服务器消息
+// 接收线程: 循环读取服务器消息并打印
 void Recv()
 {
     while (true)
@@ -117,12 +117,6 @@ void Send()
         std::getline(std::cin, input);
 
         send(sockfd, input.c_str(), input.size(), 0);
-
-        if (input == "QUIT")
-        {
-            pthread_cancel(recv_tid);
-            break;
-        }
     }
 }
 

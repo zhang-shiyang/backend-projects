@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{number}}.{{title}}</title>
+
+    <!-- 引入 ACE 编辑器 -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/ace/1.2.6/ace.js" type="text/javascript"
+        charset="utf-8"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/ace/1.2.6/ext-language_tools.js" type="text/javascript"
+        charset="utf-8"></script>
+    <!-- 引入 jQuery -->
+    <script src="http://code.jquery.com/jquery-2.1.1.min.js"></script>
+
+    <style>
+        /* 全局样式重置 */
+        * {
+            margin: 0;
+            padding: 0;
+        }
+
+        html,
+        body {
+            width: 100%;
+            height: 100%;
+        }
+
+        /* 导航栏样式 */
+        .container .navbar {
+            width: 100%;
+            height: 50px;
+            background-color: black;
+            overflow: hidden;
+        }
+
+        /* 导航栏链接 */
+        .container .navbar a {
+            display: inline-block;
+            width: 80px;
+            color: white;
+            font-size: large;
+            line-height: 50px;
+            text-decoration: none;
+            text-align: center;
+        }
+
+        /* 导航栏悬浮效果 */
+        .container .navbar a:hover {
+            background-color: green;
+        }
+
+        /* 登录按钮右浮动 */
+        .container .navbar .login {
+            float: right;
+        }
+        
+        /* 主体内容区域 */
+        .container .part1 {
+            width: 100%;
+            height: 600px;
+            overflow: hidden;
+        }
+
+        /* 左侧题目描述 */
+        .container .part1 .left_desc {
+            width: 50%;
+            height: 600px;
+            float: left;
+            overflow: scroll;
+        }
+
+        .container .part1 .left_desc h3 {
+            padding-top: 10px;
+            padding-left: 10px;
+        }
+
+        .container .part1 .left_desc pre {
+        padding-top: 10px;
+        padding-left: 10px;
+        font-size: 16px;
+        font-family: "Microsoft YaHei", "PingFang SC", "Hiragino Sans GB", sans-serif;
+        line-height: 1.7;
+        color: #333;
+        }
+
+        /* 右侧代码编辑器 */
+        .container .part1 .right_code {
+            width: 50%;
+            float: right;
+        }
+
+        .container .part1 .right_code .ace_editor {
+            height: 600px;
+        }
+
+        /* 底部提交区域 */
+        .container .part2 {
+            width: 100%;
+            overflow: hidden;
+        }
+
+        .container .part2 .result {
+            width: 300px;
+            float: left;
+        }
+
+        /* 提交按钮 */
+        .container .part2 .btn-submit {
+            width: 120px;
+            height: 50px;
+            font-size: large;
+            float: right;
+            background-color: #26bb9c;
+            color: #FFF;
+            border: 0px;
+            margin-top: 10px;
+            margin-right: 10px;
+        }
+
+        /* 按钮悬浮效果 */
+        .container .part2 button:hover {
+            color:green;
+        }
+
+        /* 结果显示区域 */
+        .container .part2 .result {
+            margin-top: 15px;
+            margin-left: 15px;
+        }
+
+        .container .part2 .result pre {
+            font-size: large;
+        }
+
+        .verdict {
+            font-size: x-large;
+            font-weight: bold;
+            margin-bottom: 8px;
+        }
+
+        .verdict-AC { color: #26bb9c; }
+        .verdict-WA { color: #e74c3c; }
+        .verdict-TLE, .verdict-MLE, .verdict-RE { color: #e67e22; }
+        .verdict-CE { color: #9b59b6; }
+        .verdict-SE { color: #7f8c8d; }
+    </style>
+</head>
+
+<body>
+    <div class="container">
+        <!-- 导航栏 -->
+        <div class="navbar">
+            <a href="/">首页</a>
+            <a href="/all_questions">题库</a>
+            <a href="#">竞赛</a>
+            <a href="#">讨论</a>
+            <a href="#">求职</a>
+            <a class="login" href="#">登录</a>
+        </div>
+
+        <!-- 题目描述 + 代码编辑区 -->
+        <div class="part1">
+            <div class="left_desc">
+                <h3><span id="number">{{number}}</span>.{{title}}_{{star}}</h3>
+                <pre>{{desc}}</pre>
+            </div>
+            <div class="right_code">
+                <pre id="code" class="ace_editor"><textarea class="ace_text-input">{{pre_code}}</textarea></pre>
+            </div>
+        </div>
+
+         <!-- 提交按钮 + 结果区 -->
+        <div class="part2">
+            <div class="result"></div>
+            <button class="btn-submit" onclick="submit()">提交代码</button>
+        </div>
+    </div>
+    
+    <script>
+        // 初始化代码编辑器
+        editor = ace.edit("code");
+        editor.setTheme("ace/theme/monokai");
+        editor.session.setMode("ace/mode/c_cpp");
+        editor.setFontSize(16);
+        editor.getSession().setTabSize(4);
+        editor.setReadOnly(false);
+
+        // 开启代码提示
+        ace.require("ace/ext/language_tools");
+        editor.setOptions({
+            enableBasicAutocompletion: true,
+            enableSnippets: true,
+            enableLiveAutocompletion: true
+        });
+        editor.setValue(`{{pre_code}}`, 1);
+
+        // 提交代码到 /judge/{题号}, 展示 verdict 判题结果
+        function submit(){
+            // 1. 从 ACE 编辑器获取用户代码和题号
+            var code = editor.getSession().getValue();
+            var number = $(".container .part1 .left_desc h3 #number").text();
+            var judge_url = "/judge/" + number;
+            var result_div = $(".container .part2 .result");
+            result_div.empty().append($("<p>", { text: "判题中, 请稍候..." }));
+
+            // 2. AJAX POST 提交 JSON { code, input }
+            $.ajax({
+                method: 'Post',
+                url: judge_url,
+                dataType: 'json',
+                contentType: 'application/json;charset=utf-8',
+                data: JSON.stringify({
+                    'code': code,
+                    'input': ''
+                }),
+                success: function(data){
+                    show_result(data);
+                },
+                // 3. 网络/服务异常时的兜底提示
+                error: function(xhr){
+                    show_result({
+                        verdict: 'SE',
+                        reason: '请求失败, 请检查网络或服务是否启动'
+                    });
+                }
+            });
+
+            // 4. 渲染 verdict(AC/WA/TLE等) + reason + 程序输出
+            function show_result(data)
+            {
+                result_div.empty();
+
+                var verdict = data.verdict || 'SE';
+                var reason = data.reason || '未知错误';
+
+                // 显示彩色 verdict 标签
+                var verdict_label = $("<p>", {
+                    class: 'verdict verdict-' + verdict,
+                    text: verdict
+                });
+                verdict_label.appendTo(result_div);
+
+                var reason_label = $("<p>", { text: reason });
+                reason_label.appendTo(result_div);
+
+                if (data.stdout) {
+                    $("<pre>", { text: data.stdout }).appendTo(result_div);
+                }
+                if (data.stderr) {
+                    $("<pre>", { text: data.stderr }).appendTo(result_div);
+                }
+            }
+        }
+    </script>
+</body>
+
+</html>

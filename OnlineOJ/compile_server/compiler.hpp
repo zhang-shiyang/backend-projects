@@ -14,14 +14,14 @@ namespace ns_compiler
     using namespace LogModule;
     using namespace UtilModule;
 
-    // 编译模块: 负责调用g++编译用户代码
+    // 编译模块
     class Compiler
     {
     public:
         Compiler() = default;
         ~Compiler() = default;
 
-        // 编译指定源文件, 生成可执行程序
+        // 编译源文件, 生成可执行程序
         static bool Compile(const std::string &file_name)
         {
             pid_t pid = fork();
@@ -44,7 +44,7 @@ namespace ns_compiler
                 // 标准错误重定向到文件
                 dup2(_stderr, 2);
 
-                // 替换为g++执行编译
+                // 程序替换执行编译
                 execlp("g++", "g++", "-o", PathUtil::Exe(file_name).c_str(), PathUtil::Src(file_name).c_str(),
                        "-D", "COMPILER_ONLINE", "-std=c++11", nullptr);
 
