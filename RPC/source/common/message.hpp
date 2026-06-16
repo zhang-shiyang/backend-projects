@@ -105,8 +105,7 @@ namespace rpc
                 return false;
             }
             if (_body[KEY_OPTYPE].asInt() == (int)TopicOptype::TOPIC_PUBLISH &&
-                    _body[KEY_TOPIC_MSG].isNull() == true ||
-                _body[KEY_TOPIC_MSG].isString() == false)
+                (_body[KEY_TOPIC_MSG].isNull() == true || _body[KEY_TOPIC_MSG].isString() == false))
             {
                 ELOG("主题消息发布请求中没有消息内容字段或消息内容类型错误！");
                 return false;
@@ -160,7 +159,7 @@ namespace rpc
             addr.second = _body[KEY_HOST][KEY_HOST_PORT].asInt();
             return addr;
         }
-        void SetHost(const Address& host)
+        void setHost(const Address &host)
         {
             Json::Value val;
             val[KEY_HOST_IP] = host.first;
@@ -169,18 +168,18 @@ namespace rpc
         }
     };
 
-    class RpcResponse:public JsonResponse
+    class RpcResponse : public JsonResponse
     {
     public:
         using ptr = std ::shared_ptr<RpcResponse>;
         virtual bool check() override
         {
-            if(_body[KEY_RCODE].isNull()==true || _body[KEY_RCODE].isIntegral()==false)
+            if (_body[KEY_RCODE].isNull() == true || _body[KEY_RCODE].isIntegral() == false)
             {
                 ELOG("响应中没有响应状态码或状态码类型错误！");
                 return false;
             }
-            if(_body[KEY_RESULT].isNull()==true)
+            if (_body[KEY_RESULT].isNull() == true)
             {
                 ELOG("响应中没有Rpc调用结果或结果类型错误! ");
                 return false;
@@ -192,31 +191,31 @@ namespace rpc
         void setResult(const Json::Value &result) { _body[KEY_RESULT] = result; }
     };
 
-    class TopicResponse: public JsonResponse
+    class TopicResponse : public JsonResponse
     {
     public:
         using ptr = std::shared_ptr<TopicResponse>;
     };
 
-    class ServiceResponse:public JsonResponse
+    class ServiceResponse : public JsonResponse
     {
     public:
         using ptr = std::shared_ptr<ServiceResponse>;
         virtual bool check() override
         {
-            if(_body[KEY_RCODE].isNull()==true || _body[KEY_RCODE].isIntegral()==false)
+            if (_body[KEY_RCODE].isNull() == true || _body[KEY_RCODE].isIntegral() == false)
             {
                 ELOG("响应中没有响应状态码或状态码类型错误！");
                 return false;
             }
-            if(_body[KEY_OPTYPE].isNull()==true || _body[KEY_OPTYPE].isIntegral()==false)
+            if (_body[KEY_OPTYPE].isNull() == true || _body[KEY_OPTYPE].isIntegral() == false)
             {
                 ELOG("响应中没有操作类型或操作类型的类型错误！");
                 return false;
             }
-            if(_body[KEY_OPTYPE].asInt()==(int)(ServiceOptype::SERVICE_DISCOVER) && 
-            (_body[KEY_METHOD].isNull()==true || _body[KEY_METHOD].isString()==false ||
-            _body[KEY_HOST].isNull()==true || _body[KEY_HOST].isArray()==false))
+            if (_body[KEY_OPTYPE].asInt() == (int)(ServiceOptype::SERVICE_DISCOVER) &&
+                (_body[KEY_METHOD].isNull() == true || _body[KEY_METHOD].isString() == false ||
+                 _body[KEY_HOST].isNull() == true || _body[KEY_HOST].isArray() == false))
             {
                 ELOG("服务发现响应中响应信息字段错误！");
                 return false;
@@ -230,11 +229,11 @@ namespace rpc
         void setMethod(const std::string &method) { _body[KEY_METHOD] = method; }
         void setHost(std::vector<Address> addrs)
         {
-            for(auto& addr:addrs)
+            for (auto &addr : addrs)
             {
                 Json::Value val;
                 val[KEY_HOST_IP] = addr.first;
-                val[KEY_HOST_PORT]=addr.second;
+                val[KEY_HOST_PORT] = addr.second;
                 _body[KEY_HOST].append(val);
             }
         }
@@ -242,7 +241,7 @@ namespace rpc
         {
             std::vector<Address> addrs;
             int sz = _body[KEY_HOST].size();
-            for (int i = 0; i < sz;i++)
+            for (int i = 0; i < sz; i++)
             {
                 Address addr;
                 addr.first = _body[KEY_HOST][KEY_HOST_IP].asString();
@@ -259,28 +258,31 @@ namespace rpc
     public:
         static BaseMessage::ptr create(MType mtype)
         {
-            switch(mtype)
+            switch (mtype)
             {
-                case MType::REQ_RPC:
-                    return std::make_shared<RpcRequest>();
-                case MType::RSP_RPC:
-                    return std::make_shared<RpcResponse>();
-                case MType::REQ_TOPIC:
-                    return std::make_shared<TopicRequest>();
-                case MType::RSP_TOPIC:
-                    return std::make_shared<TopicResponse>();
-                    case MType::REQ_SERVICE:
-                    return std::make_shared<ServiceRequest>();
-                    case MType::RSP_SERVICE:
-                    return std::make_shared<ServiceResponse>();
+            case MType::REQ_RPC:
+                return std::make_shared<RpcRequest>();
+            case MType::RSP_RPC:
+                return std::make_shared<RpcResponse>();
+            case MType::REQ_TOPIC:
+                return std::make_shared<TopicRequest>();
+            case MType::RSP_TOPIC:
+                return std::make_shared<TopicResponse>();
+            case MType::REQ_SERVICE:
+                return std::make_shared<ServiceRequest>();
+            case MType::RSP_SERVICE:
+                return std::make_shared<ServiceResponse>();
+            default:
+                ELOG("未知消息类型:%d", (int)mtype);
+                return nullptr;
             }
             return BaseMessage::ptr();
         }
 
-        template<typename T ,typename ...Args>
-        static std::shared_ptr<T> create(Args&& ...args)
+        template <typename T, typename... Args>
+        static std::shared_ptr<T> create(Args &&...args)
         {
-            return std::make_shared<T>(std::forward(args)...);
+            return std::make_shared<T>(std::forward<Args>(args)...);
         }
     };
 }

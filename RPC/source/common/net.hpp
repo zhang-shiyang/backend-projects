@@ -1,4 +1,4 @@
-#pragma
+#pragma once
 
 #include <muduo/net/TcpServer.h>
 #include <muduo/net/EventLoop.h>
@@ -33,6 +33,10 @@ namespace rpc
             return _buf->peekInt32();
         }
 
+        virtual void  retrieveInt32() override
+        {
+            return _buf->retrieveInt32();
+        }
         virtual int32_t readInt32() override
         {
             return _buf->readInt32();
@@ -70,6 +74,7 @@ namespace rpc
                 return false;
 
             int32_t total_len = buf->peekInt32();
+            DLOG("total_len:%d", total_len);
             if (buf->readableSize() < (total_len + lenFieldsLength))
                 return false;
 
@@ -111,6 +116,7 @@ namespace rpc
             int32_t idlen = htonl(id.size());
             int32_t h_total_len = mtypeFieldsLength + idlenFieldsLength + id.size() + body.size();
             int32_t n_total_len = htonl(h_total_len);
+            DLOG("h_total_len:%d", h_total_len);
             std::string result;
             result.reserve(h_total_len);
             result.append((char *)&n_total_len, lenFieldsLength);
@@ -122,9 +128,9 @@ namespace rpc
         }
 
     private:
-        const size_t lenFieldsLength = 4;
-        const size_t mtypeFieldsLength = 4;
-        const size_t idlenFieldsLength = 4;
+        static const size_t lenFieldsLength = 4;
+        static const size_t mtypeFieldsLength = 4;
+        static const size_t idlenFieldsLength = 4;
     };
 
     class ProtocolFactory
@@ -157,7 +163,7 @@ namespace rpc
 
         virtual bool connected() override
         {
-            _conn->connected();
+            return _conn->connected();
         }
 
     private:
@@ -240,10 +246,10 @@ namespace rpc
                         ELOG("缓冲区中数据过大！");
                         return;
                     }
-                    //DLOG("数据量不足！");
+                    DLOG("数据量不足！");
                     break;
                 }
-                //DLOG("缓冲区中数据可处理！");
+                DLOG("缓冲区中数据可处理！");
                 BaseMessage::ptr msg;
                 bool ret = _protocol->onMessage(base_buf, msg);
                 if(ret==false)
@@ -252,7 +258,7 @@ namespace rpc
                     ELOG("缓冲区中数据错误！");
                     return;
                 }
-                //DLOG("消息反序列化成功！")
+                DLOG("消息反序列化成功！");
                 BaseConnection::ptr base_conn;
                 {
                     std::unique_lock<std::mutex> lock(_mutex);
@@ -264,7 +270,7 @@ namespace rpc
                     }
                     base_conn = it->second;
                 }
-                //DLOG("调用回调函数进行消息处理！");
+                DLOG("调用回调函数进行消息处理！");
                 if(_cb_message)
                     _cb_message(base_conn, msg);
             }
@@ -290,8 +296,56 @@ namespace rpc
 
     class MuduoClient:public BaseClient
     {
+    public:
+        using ptr = std::shared_ptr<MuduoClient>;
+
+        MuduoClient(const std::string& sip,int sport)
+        : _protocol(ProtocolFactory::create()),
+        _baseloop(_loopthread.startLoop()),
+        _downlatch(1),
+        _client(_baseloop,muduo::net::InetAddress(sip,sport),"MuduoClient") {}
+
+        virtual void connect() override
+        {
+            DLOG("设置回调函数,连接服务器");
+            _client.setConnectionCallback(std::bind(&MuduoClient::onConnection, this, std::placeholders::_1));
+            // 设置连接消息的回调
+            _client.setMessageCallback(std::bind(&MuduoClient::onMessage, this,
+                                                 std::placeholders::_1, std::placeholders::_2, std::placeholders::_3));
+
+            // 连接服务器
+            _client.connect();
+            _downlatch.wait();
+            DLOG("连接服务器成功！");
+        }
+
+        virtual void shutdown() override
+        {
+            _client.disconnect();
+        }
+
+        virtual bool send(const BaseMessage::ptr& msg) override
+        {
+            if(connected()==false)
+            {
+                ELOG("连接已断开！");
+                return false;
+            }
+            _conn->send(msg);
+            return true;
+        }
+
+        virtual BaseConnection::ptr connection() override
+        {
+            return _conn;
+        }
+
+        virtual bool connected()
+        {
+            return (_conn && _conn->connected());
+        }
     private:
-        void onConncection(const muduo::net::TcpConnectionPtr& conn)
+        void onConnection(const muduo::net::TcpConnectionPtr& conn)
         {
             if(conn->connected())
             {
@@ -321,10 +375,10 @@ namespace rpc
                         ELOG("缓冲区中数据过大！");
                         return;
                     }
-                    //DLOG("数据量不足！");
+                    DLOG("数据量不足！");
                     break;
                 }
-                //DLOG("缓冲区中数据可处理！");
+                DLOG("缓冲区中数据可处理！");
                 BaseMessage::ptr msg;
                 bool ret = _protocol->onMessage(base_buf, msg);
                 if(ret == false)
@@ -333,7 +387,7 @@ namespace rpc
                     ELOG("缓冲区中数据错误！");
                     return;
                 }
-                //DLOG("缓冲区中数据解析完毕，调用回调函数进行处理！");
+                DLOG("缓冲区中数据解析完毕，调用回调函数进行处理！");
                 if(_cb_message)
                     _cb_message(_conn, msg);
             }
