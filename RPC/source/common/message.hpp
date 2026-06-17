@@ -244,8 +244,8 @@ namespace rpc
             for (int i = 0; i < sz; i++)
             {
                 Address addr;
-                addr.first = _body[KEY_HOST][KEY_HOST_IP].asString();
-                addr.second = _body[KEY_HOST][KEY_HOST_PORT].asInt();
+                addr.first = _body[KEY_HOST][i][KEY_HOST_IP].asString();
+                addr.second = _body[KEY_HOST][i][KEY_HOST_PORT].asInt();
                 addrs.push_back(addr);
             }
             return addrs;

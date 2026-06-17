@@ -17,7 +17,6 @@ namespace rpc
     public:
         using ptr = std::shared_ptr<Callback<T>>;
         using MessageCallback = std::function<void(const BaseConnection::ptr &conn, std::shared_ptr<T> &msg)>;
-
         CallbackT(const MessageCallback &handler) : _handler(handler) {}
 
         void onMessage(const BaseConnection::ptr &conn, BaseMessage::ptr &msg) override
@@ -25,7 +24,6 @@ namespace rpc
             auto type_msg = std::dynamic_pointer_cast<T>(msg);
             _handler(conn, type_msg);
         }
-
     private:
         MessageCallback _handler;
     };
@@ -34,7 +32,6 @@ namespace rpc
     {
     public:
         using ptr = std::shared_ptr<Dispatcher>;
-
         template <typename T>
         void registerHandler(MType mtype, const typename CallbackT<T>::MessageCallback &handler)
         {
