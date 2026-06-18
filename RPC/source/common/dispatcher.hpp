@@ -15,7 +15,7 @@ namespace rpc
     class CallbackT : public Callback
     {
     public:
-        using ptr = std::shared_ptr<Callback<T>>;
+        using ptr = std::shared_ptr<CallbackT<T>>;
         using MessageCallback = std::function<void(const BaseConnection::ptr &conn, std::shared_ptr<T> &msg)>;
         CallbackT(const MessageCallback &handler) : _handler(handler) {}
 
@@ -35,7 +35,7 @@ namespace rpc
         template <typename T>
         void registerHandler(MType mtype, const typename CallbackT<T>::MessageCallback &handler)
         {
-            std::unique_ptr<std::mutex> lock(_mutex);
+            std::unique_lock<std::mutex> lock(_mutex);
             auto cb = std::make_shared<CallbackT<T>>(handler);
             _handlers.insert(std::make_pair(mtype, cb));
         }
@@ -50,7 +50,7 @@ namespace rpc
                 return it->second->onMessage(conn, msg);
             }
             //没有找到指定类型的处理回调--因为客户端和服务端都是我们自己设计的，因此不可能出现这种情况
-            ELOG("收到未知类型的消息: %d! ", msg->mtype());
+            ELOG("收到未知类型的消息: %d! ", static_cast<int>(msg->mtype()));
             conn->shutdown();
         }
     private:

@@ -34,7 +34,7 @@ namespace rpc
             struct tm lt;                                                                             \
             localtime_r(&t, &lt);                                                                     \
             char time_tmp[32] = {0};                                                                  \
-            strftime(time_tmp, 31, "%m-%d %T", &lt);                                                   \
+            strftime(time_tmp, 31, "%m-%d %T", &lt);                                                  \
             fprintf(stdout, "[%s][%s:%d] " format "\n", time_tmp, __FILE__, __LINE__, ##__VA_ARGS__); \
         }                                                                                             \
     }
