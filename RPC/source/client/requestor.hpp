@@ -12,7 +12,7 @@ namespace rpc
         {
         public:
             using ptr = std::shared_ptr<Requestor>;
-            using RequestCallback = std::function<void(const BaseBuffer::ptr &)>;
+            using RequestCallback = std::function<void(const BaseMessage::ptr &)>;
             using AsyncResponse = std::future<BaseMessage::ptr>;
             struct RequestDescribe
             {
@@ -46,6 +46,43 @@ namespace rpc
                     ELOG("请求类型未知！!");
                 }
                 delDescribe(rid);
+            }
+
+            bool send(const BaseConnection::ptr& conn,const BaseMessage::ptr& req,AsyncResponse& async_rsp)
+            {
+                RequestDescribe::ptr rdp = newDescribe(req, RType::REQ_ASYNC);
+                if(rdp.get()==nullptr)
+                {
+                    ELOG("构造请求描述对象失败！");
+                    return false;
+                }
+                conn->send(req);
+                async_rsp = rdp->response.get_future();
+                return true;
+            }
+
+            bool send(const BaseConnection::ptr& conn,const BaseMessage::ptr& req,BaseMessage::ptr& rsp)
+            {
+                AsyncResponse rsp_future;
+                bool ret = send(conn, req, rsp_future);
+                if(ret==false)
+                {
+                    return false;
+                }
+                rsp = rsp_future.get();
+                return true;
+            }
+
+            bool send(const BaseConnection::ptr& conn,const BaseMessage::ptr& req,const RequestCallback& cb)
+            {
+                RequestDescribe::ptr rdp = newDescribe(req, RType::REQ_CALLBACK, cb);
+                if(rdp.get()==nullptr)
+                {
+                    ELOG("构造请求描述对象失败！");
+                    return false;
+                }
+                conn->send(req);
+                return true;
             }
 
         private:
