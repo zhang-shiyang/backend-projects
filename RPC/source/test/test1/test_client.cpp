@@ -46,7 +46,7 @@ int main()
     ret = caller->call(conn, "Add", params, callback);
     DLOG("--------\n");
     std::this_thread::sleep_for(std::chrono::seconds(1));
-
+    aaa;
     client->shutdown();
     return 0;
 }
