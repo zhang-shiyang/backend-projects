@@ -158,11 +158,11 @@ namespace rpc
             std::unordered_map<std::string, ServiceDescribe::ptr> _services;
         };
 
-        class RpcRoute
+        class RpcRouter
         {
         public:
-            using ptr = std::shared_ptr<RpcRoute>;
-            RpcRoute() : _service_manager(std::make_shared<ServiceManager>()) {}
+            using ptr = std::shared_ptr<RpcRouter>;
+            RpcRouter() : _service_manager(std::make_shared<ServiceManager>()) {}
             // 这是注册到Dispatcher模块针对rpc请求进行回调处理的业务函数
             void onRpcRequest(const BaseConnection::ptr &conn, RpcRequest::ptr &request)
             {
