@@ -67,15 +67,15 @@ namespace rpc
                     for (auto &topic_name : subscriber->topics)
                     {
                         auto topic_it = _topics.find(topic_name);
-                        if(topic_it==_topics.end())
+                        if (topic_it == _topics.end())
                             continue;
                         topics.push_back(topic_it->second);
                     }
-                    //4. 从订阅者映射信息中，删除订阅者
+                    // 4. 从订阅者映射信息中，删除订阅者
                     _subscribers.erase(it);
                 }
-                //3. 从受影响的主题对象中，移除订阅者
-                for(auto& topic:topics)
+                // 3. 从受影响的主题对象中，移除订阅者
+                for (auto &topic : topics)
                 {
                     topic->removeSubscriber(subscriber);
                 }
@@ -100,11 +100,11 @@ namespace rpc
             }
             void topicCreate(const BaseConnection::ptr &conn, const TopicRequest::ptr &msg)
             {
-                auto msg_rsp = MessageFactory::create<TopicResponse>();
-                msg_rsp->setId(msg->rid());
-                msg_rsp->setMType(MType::RSP_TOPIC);
-                msg_rsp->setRCode(RCode::RCODE_OK);
-                conn->send(msg_rsp);
+                std::unique_lock<std::mutex> lock(_mutex);
+                // 构造一个主题对象，添加映射关系的管理
+                std::string topic_name = msg->topicKey();
+                auto topic = std::make_shared<Topic>(topic_name);
+                _topics.insert(std::make_pair(topic_name, topic));
             }
             void topicRemove(const BaseConnection::ptr &conn, const TopicRequest::ptr &msg)
             {
@@ -193,8 +193,9 @@ namespace rpc
                         return false;
                     }
                     topic = topic_it->second;
-                    return true;
                 }
+                topic->pushMessage(msg);
+                return true;
             }
 
         private:

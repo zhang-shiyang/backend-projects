@@ -105,7 +105,7 @@ namespace rpc
                     return false;
                 }
                 // 3. 判断请求处理是否成功
-                auto topic_rsp_msg = std::dynamic_pointer_cast<TopicResponse>(msg_req);
+                auto topic_rsp_msg = std::dynamic_pointer_cast<TopicResponse>(msg_rsp);
                 if (!topic_rsp_msg)
                 {
                     ELOG("主题操作响应, 向下类型转换失败！");
@@ -113,7 +113,7 @@ namespace rpc
                 }
                 if (topic_rsp_msg->rcode() != RCode::RCODE_OK)
                 {
-                    ELOG("主题操作请求出错: %s", errReason(topic_rsp_msg->rcode()));
+                    ELOG("主题操作请求出错: %s", errReason(topic_rsp_msg->rcode()).c_str());
                     return false;
                 }
                 return true;
