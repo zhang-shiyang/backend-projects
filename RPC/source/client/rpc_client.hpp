@@ -78,25 +78,25 @@ namespace rpc
         {
         public:
             using ptr = std::shared_ptr<RpcClient>;
-            //enableDiscovery--是否启用服务发现功能，也决定了传入的地址信息是注册中心的地址，还是服务提供者的地址
-            RpcClient(bool enableDiscovery,const std::string& ip,int port)
-            :_enableDiscovery(enableDiscovery),
-            _requestor(std::make_shared<Requestor>()),
-            _dispatcher(std::make_shared<Dispatcher>()),
-            _caller(std::make_shared<rpc::client::RpcCaller>(_requestor))
+            // enableDiscovery--是否启用服务发现功能，也决定了传入的地址信息是注册中心的地址，还是服务提供者的地址
+            RpcClient(bool enableDiscovery, const std::string &ip, int port)
+                : _enableDiscovery(enableDiscovery),
+                  _requestor(std::make_shared<Requestor>()),
+                  _dispatcher(std::make_shared<Dispatcher>()),
+                  _caller(std::make_shared<rpc::client::RpcCaller>(_requestor))
             {
-                //针对rpc请求后的响应进行的回调处理
+                // 针对rpc请求后的响应进行的回调处理
                 auto rsp_cb = std::bind(&client::Requestor::onResponse, _requestor.get(), std::placeholders::_1, std::placeholders::_2);
                 _dispatcher->registerHandler<BaseMessage>(MType::RSP_RPC, rsp_cb);
 
-                //如果启用了服务发现，地址信息是注册中心的地址，是服务发现客户端需要连接的地址，则通过地址信息实例化discovery_client
-                //如果没有启用服务发现，则地址信息是服务提供者的地址，则直接实例化好rpc_client
-                if(_enableDiscovery)
+                // 如果启用了服务发现，地址信息是注册中心的地址，是服务发现客户端需要连接的地址，则通过地址信息实例化discovery_client
+                // 如果没有启用服务发现，则地址信息是服务提供者的地址，则直接实例化好rpc_client
+                if (_enableDiscovery)
                 {
-                    auto offline_cb = std::bind(&RpcClient::delClient, this, std::placeholders:: _1);
+                    auto offline_cb = std::bind(&RpcClient::delClient, this, std::placeholders::_1);
                     _discovery_client = std::make_shared<DiscoveryClient>(ip, port, offline_cb);
                 }
-                else 
+                else
                 {
                     auto message_cb = std::bind(&Dispatcher::onMessage, _dispatcher.get(), std::placeholders::_1, std::placeholders::_2);
                     _rpc_client = ClientFactory::create(ip, port);
@@ -105,37 +105,37 @@ namespace rpc
                 }
             }
 
-            bool call(const std::string& method,const Json::Value& params,Json::Value& result)
+            bool call(const std::string &method, const Json::Value &params, Json::Value &result)
             {
-                //获取服务提供者：1. 服务发现；  2. 固定服务提供者
+                // 获取服务提供者：1. 服务发现；  2. 固定服务提供者
                 BaseClient::ptr client = getClient(method);
-                if(client.get()==nullptr)
+                if (client.get() == nullptr)
                 {
                     return false;
                 }
-                //3. 通过客户端连接，发送rpc请求
+                // 3. 通过客户端连接，发送rpc请求
                 return _caller->call(client->connection(), method, params, result);
             }
 
-            bool call(const std::string& method,const Json::Value& params,RpcCaller::JsonAsyncResponse& result)
+            bool call(const std::string &method, const Json::Value &params, RpcCaller::JsonAsyncResponse &result)
             {
                 BaseClient::ptr client = getClient(method);
-                if(client.get()==nullptr)
+                if (client.get() == nullptr)
                 {
                     return false;
                 }
-                //3. 通过客户端连接，发送rpc请求
+                // 3. 通过客户端连接，发送rpc请求
                 return _caller->call(client->connection(), method, params, result);
             }
 
-            bool call(const std::string& method,const Json::Value& params,const RpcCaller::JsonResponseCallback& cb)
+            bool call(const std::string &method, const Json::Value &params, const RpcCaller::JsonResponseCallback &cb)
             {
                 BaseClient::ptr client = getClient(method);
-                if(client.get()==nullptr)
+                if (client.get() == nullptr)
                 {
                     return false;
                 }
-                //3. 通过客户端连接，发送rpc请求
+                // 3. 通过客户端连接，发送rpc请求
                 return _caller->call(client->connection(), method, params, cb);
             }
 
@@ -181,12 +181,12 @@ namespace rpc
                         // 没有找到已实例化的客户端，则创建
                         client = newClient(host);
                     }
-                    else
-                    {
-                        client = _rpc_client;
-                    }
-                    return client;
                 }
+                else
+                {
+                    client = _rpc_client;
+                }
+                return client;
             }
 
             void putClient(const Address &host, BaseClient::ptr &client)
@@ -195,7 +195,7 @@ namespace rpc
                 _rpc_clients.erase(host);
             }
 
-            void delClient(const Address& host)
+            void delClient(const Address &host)
             {
                 std::unique_lock<std::mutex> lock(_mutex);
                 _rpc_clients.erase(host);

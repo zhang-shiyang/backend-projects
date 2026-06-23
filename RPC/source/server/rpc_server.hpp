@@ -2,6 +2,7 @@
 #include "../client/rpc_client.hpp"
 #include "rpc_router.hpp"
 #include "rpc_registry.hpp"
+#include "rpc_topic.hpp"
 
 namespace rpc
 {
@@ -47,17 +48,17 @@ namespace rpc
             //   1. rpc服务提供端地址信息--必须是rpc服务器对外访问地址（云服务器---监听地址和访问地址不同）
             //   2. 注册中心服务端地址信息 -- 启用服务注册后，连接注册中心进行服务注册用的
             RpcServer(const Address &access_addr, bool enableRegistry = false, const Address &registry_server_addr = Address())
-            :_enableRegistry(enableRegistry),
-            _access_addr(access_addr),
-            _router(std::make_shared<rpc::server::RpcRouter>()),
-            _dispatcher(std::make_shared<rpc::Dispatcher>())
+                : _enableRegistry(enableRegistry),
+                  _access_addr(access_addr),
+                  _router(std::make_shared<rpc::server::RpcRouter>()),
+                  _dispatcher(std::make_shared<rpc::Dispatcher>())
             {
-                if(enableRegistry)
+                if (enableRegistry)
                 {
                     _reg_client = std::make_shared<client::RegistryClient>(
                         registry_server_addr.first, registry_server_addr.second);
                 }
-                //当前成员server是一个rpcserver，用于提供rpc服务的
+                // 当前成员server是一个rpcserver，用于提供rpc服务的
                 auto rpc_cb = std::bind(&RpcRouter::onRpcRequest, _router.get(), std::placeholders::_1, std::placeholders::_2);
                 _dispatcher->registerHandler<rpc::RpcRequest>(rpc::MType::REQ_RPC, rpc_cb);
 
@@ -66,11 +67,42 @@ namespace rpc
                 _server->setMessageCallback(message_cb);
             }
 
+            void registerMethod(const ServiceDescribe::ptr &service)
+            {
+                if (_enableRegistry)
+                {
+                    _reg_client->registryMethod(service->method(), _access_addr);
+                }
+                _router->registerMethod(service);
+            }
+
+            void start()
+            {
+                _server->start();
+            }
+
         private:
             bool _enableRegistry;
             Address _access_addr;
             client::RegistryClient::ptr _reg_client;
             RpcRouter::ptr _router;
+            Dispatcher::ptr _dispatcher;
+            BaseServer::ptr _server;
+        };
+
+        class TopicServer
+        {
+        public:
+            using ptr = std::shared_ptr<TopicServer>;
+
+        private:
+            void onConnShutdown(const BaseConnection::ptr &conn)
+            {
+                _topic_manager->onShutdown(conn);
+            }
+
+        private:
+            TopicManager::ptr _topic_manager;
             Dispatcher::ptr _dispatcher;
             BaseServer::ptr _server;
         };
