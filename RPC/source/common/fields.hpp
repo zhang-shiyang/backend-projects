@@ -1,28 +1,9 @@
 // =========================================================================
     // fields.hpp —— 协议字典层（字段名 + 公共枚举）
-    //
-    // 【在框架中的位置】
-    //
-    //   fields.hpp   → 本文件：整个框架的「协议词汇表」，无外部依赖
-    //   detail.hpp   → 日志 / JSON / UUID 工具（不依赖本文件）
-    //   abstract.hpp → BaseMessage 使用 MType
-    //   message.hpp  → 用 KEY_* 读写 JSON，用各枚举做 check() 校验
-    //   net.hpp      → LV 协议头部读写 MType
-    //   dispatcher.hpp → 以 MType 为 key 注册 Handler
-    //   各业务模块   → 用 TopicOptype / ServiceOptype / RCode 驱动分支逻辑
-    //
     // 【设计原则】
     //   本文件是 common 模块中依赖链最顶端的一层之一，只定义「协议约定」：
     //     1. JSON Body 中的字段名（KEY_* 宏）—— 避免魔法字符串散落各处
     //     2. 跨模块共用的枚举类型 —— 消息类型、错误码、操作类型、请求模式
-    //   不涉及网络 IO、不涉及类实现、不包含业务处理逻辑。
-    //
-    // 【两类协议数据的分工】
-    //
-    //   数据位置              由谁定义              典型内容
-    //   ─────────────────────────────────────────────────────────────
-    //   LV 协议头部（二进制）  abstract.hpp + net.hpp  rid、mtype（MType）
-    //   LV 协议 Body（JSON）   本文件 KEY_* + message.hpp  method、rcode 等
     //
     // 【枚举在框架中的三条主线】
     //
@@ -42,23 +23,6 @@ namespace rpc
     // JSON 字段名宏（KEY_*）
     //
     // 消息 Body 序列化为 JSON 对象后，以下宏即 JSON 中的 key 名称。
-    // 读写统一通过 message.hpp 各消息类的 getter/setter，不直接拼字符串。
-    //
-    // 各字段在消息类型中的出现情况：
-    //
-    //   KEY_*          RpcRequest  RpcResponse  TopicRequest  TopicResponse
-    //                  ServiceRequest            ServiceResponse
-    //   ──────────────────────────────────────────────────────────────────
-    //   method           ✓                        ✓              ✓(发现响应)
-    //   parameters       ✓
-    //   topic_key                                 ✓
-    //   topic_msg                                 ✓(发布时)
-    //   optype                                    ✓              ✓
-    //   host             ✓(对象)                   ✓(数组,发现响应)
-    //   rcode                        ✓            ✓              ✓
-    //   result                       ✓
-    // -------------------------------------------------------------------------
-
     #define KEY_METHOD "method"       // RPC/服务：方法名（如 "Add"），RpcRouter 据此查找回调
     #define KEY_PARAMS "parameters"   // RPC 请求：参数字段（Json 对象，键名需与服务端方法签名一致）
     #define KEY_TOPIC_KEY "topic_key" // 主题：主题名称（如 "news"）
