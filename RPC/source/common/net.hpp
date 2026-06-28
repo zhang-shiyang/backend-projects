@@ -1,45 +1,4 @@
-/*
- * =========================================================================
- * net.hpp —— 网络实现层（abstract.hpp 的 Muduo 具体实现）
- *
- * 【在框架中的位置】
- *
- *   abstract.hpp → 定义 BaseBuffer / BaseProtocol / BaseConnection / BaseServer / BaseClient
- *   net.hpp      → 本文件：上述接口的 Muduo 实现 + 5 个工厂类
- *   dispatcher.hpp → 消费 MessageCallback，按 mtype 路由（依赖本文件间接引入）
- *
- * 【本文件职责】
- *
- *   1. LV 协议编解码（LVProtocol）—— 解决 TCP 粘包/半包，字节流 ↔ BaseMessage
- *   2. Muduo 适配器（MuduoBuffer / MuduoConnection）—— 屏蔽 Muduo 类型
- *   3. 网络入口（MuduoServer / MuduoClient）—— 事件循环 + 回调桥接
- *   4. 工厂类 —— 业务层通过 ServerFactory / ClientFactory 创建对象，不直接 new Muduo 子类
- *
- * 【类一览】
- *
- *   实现类              工厂                 创建的抽象类型
- *   ─────────────────────────────────────────────────────────
- *   MuduoBuffer         BufferFactory        BaseBuffer::ptr
- *   LVProtocol          ProtocolFactory      BaseProtocol::ptr
- *   MuduoConnection     ConnectionFactory    BaseConnection::ptr
- *   MuduoServer         ServerFactory        BaseServer::ptr
- *   MuduoClient         ClientFactory        BaseClient::ptr
- *
- * 【业务层典型用法】
- *
- *   服务端：auto s = ServerFactory::create(9090);
- *          s->setMessageCallback(bind(&Dispatcher::onMessage, ...));
- *          s->start();   // 阻塞在当前线程
- *
- *   客户端：auto c = ClientFactory::create("127.0.0.1", 9090);
- *          c->setMessageCallback(...);
- *          c->connect(); // 阻塞直到连接建立
- *          c->connection()->send(msg);
- * =========================================================================
- */
-
 #pragma once
-
 #include <muduo/net/TcpServer.h>
 #include <muduo/net/EventLoop.h>
 #include <muduo/net/TcpConnection.h>
@@ -56,28 +15,41 @@
 
 namespace rpc
 {
-    // -------------------------------------------------------------------------
-    // MuduoBuffer —— BaseBuffer 的 Muduo 实现
-    //
-    // 包装 muduo::net::Buffer* 指针，不持有所有权（生命周期由 Muduo 管理）。
-    // onMessage 收到数据时，用 BufferFactory::create(buf) 临时包装后交给 LVProtocol。
-    // Muduo 的 peekInt32 / readInt32 已内置网络字节序 ↔ 主机字节序转换。
-    // -------------------------------------------------------------------------
+    // 对muduo::Buffer做封装，适配上层统一BaseBuffer抽象接口
     class MuduoBuffer : public BaseBuffer
     {
     public:
         using ptr = std::shared_ptr<MuduoBuffer>;
+        // 构造：绑定外部muduo缓冲区（非所有权）
         MuduoBuffer(muduo::net::Buffer *buf) : _buf(buf) {}
-        virtual size_t readableSize() override { return _buf->readableBytes(); }
-        virtual int32_t peekInt32() override { return _buf->peekInt32(); }
-        virtual void retrieveInt32() override { return _buf->retrieveInt32(); }
-        virtual int32_t readInt32() override { return _buf->readInt32(); }
+        // 获取可读字节总数
+        virtual size_t readableSize() override
+        {
+            return _buf->readableBytes();
+        }
+        // 查看头部int32，不弹出数据
+        virtual int32_t peekInt32() override
+        {
+            return _buf->peekInt32();
+        }
+        // 弹出头部int32，不返回值
+        virtual void retrieveInt32() override
+        {
+            return _buf->retrieveInt32();
+        }
+        // 读取并弹出头部int32
+        virtual int32_t readInt32() override
+        {
+            return _buf->readInt32();
+        }
+        // 读取指定长度字符串并弹出数据
         virtual std::string retrieveAsString(size_t len) override { return _buf->retrieveAsString(len); }
 
     private:
-        muduo::net::Buffer *_buf; // 非拥有指针，指向 Muduo 回调参数中的 Buffer
+        muduo::net::Buffer *_buf; // 外部缓冲区指针，本类不管理生命周期
     };
 
+    // MuduoBuffer工厂，统一创建接口
     class BufferFactory
     {
     public:
@@ -88,43 +60,23 @@ namespace rpc
         }
     };
 
-    // -------------------------------------------------------------------------
-    // LVProtocol —— Length-Value 应用层协议（BaseProtocol 的唯一实现）
-    //
-    // 【报文格式】（所有多字节整型均为网络字节序）
-    //
-    //   ┌────────┬─────────┬─────────┬──────────┬─────────────┐
-    //   │ Len 4B │ mtype 4B│ idlen 4B│ rid      │ body (JSON) │
-    //   └────────┴─────────┴─────────┴──────────┴─────────────┘
-    //
-    //   Len     = mtype + idlen + rid + body 的字节总数（不含 Len 自身 4 字节）
-    //   mtype   = MType 枚举整型值
-    //   idlen   = rid 字符串的字节长度
-    //   rid     = 请求 ID（UUID，Requestor 匹配用）
-    //   body    = msg->serialize() 产出的 JSON 字符串
-    //
-    // 【粘包/半包处理】
-    //   canProcessed：先 peek Len，判断 readableSize >= Len + 4
-    //   onMessage 循环：while 缓冲区够一条就解析，不够则 break 等下次数据到达
-    //
-    // 【反序列化流程】（onMessage）
-    //   read Len → read mtype → read idlen → read rid → read body
-    //   → MessageFactory::create(mtype) → unserialize(body) → setId/setMType
-    // -------------------------------------------------------------------------
+    // 自定义LV长度协议解析器：总长度+消息类型+请求ID长度+请求ID+消息体
     class LVProtocol : public BaseProtocol
     {
     public:
         using ptr = std::shared_ptr<LVProtocol>;
 
-        // 判断缓冲区是否已收到至少一条完整消息（半包时返回 false，等待更多数据）
+        // 判断缓冲区是否存在一条完整消息（解决粘包半包）
         virtual bool canProcessed(const BaseBuffer::ptr &buf) override
         {
+            // 不足4字节长度头，直接半包
             if (buf->readableSize() < lenFieldsLength)
             {
                 return false;
             }
             int32_t total_len = buf->peekInt32();
             DLOG("total_len:%d", total_len);
+            // 总可读字节 < 长度头+消息整体长度，数据不全
             if (buf->readableSize() < (total_len + lenFieldsLength))
             {
                 return false;
@@ -132,23 +84,25 @@ namespace rpc
             return true;
         }
 
-        // 从缓冲区消费一条完整消息，输出 BaseMessage::ptr
-        // 前提：canProcessed 已返回 true
+        // 从缓冲区取出一条完整消息，反序列化为Message对象
         virtual bool onMessage(const BaseBuffer::ptr &buf, BaseMessage::ptr &msg) override
         {
-            int32_t total_len = buf->readInt32();  // Len 字段
+            int32_t total_len = buf->readInt32();  // 读取整条消息负载总长度
             MType mtype = (MType)buf->readInt32(); // 消息类型
-            int32_t idlen = buf->readInt32();      // rid 字符串长度
-            // body 长度 = 总长 - mtype字段 - idlen字段 - rid实际长度
-            int32_t body_len = total_len - idlen - idlenFieldsLength - mtypeFieldsLength;
+            int32_t idlen = buf->readInt32();      // 请求ID字符串长度
+            // 计算消息体长度 = 总负载 - 类型字段 - ID长度字段 - ID本身长度
+            int32_t body_len = total_len - mtypeFieldsLength - idlen - idlenFieldsLength;
             std::string id = buf->retrieveAsString(idlen);
             std::string body = buf->retrieveAsString(body_len);
+
+            // 根据类型创建对应消息实例
             msg = MessageFactory::create(mtype);
             if (msg.get() == nullptr)
             {
                 ELOG("消息类型错误, 构造消息对象失败！");
                 return false;
             }
+            // JSON反序列化填充消息体
             bool ret = msg->unserialize(body);
             if (ret == false)
             {
@@ -160,18 +114,22 @@ namespace rpc
             return true;
         }
 
-        // 将 BaseMessage 打包为可发送的二进制字符串
+        // 将消息对象序列化为符合LV协议的二进制发送串
         virtual std::string serialize(const BaseMessage::ptr &msg) override
         {
-            std::string body = msg->serialize(); // JSON body
+            std::string body = msg->serialize(); // // 消息体JSON序列化
             std::string id = msg->rid();
+            // 网络字节序转换
             auto mtype = htonl((int32_t)msg->mtype());
             int32_t idlen = htonl(id.size());
+            // 计算负载总长度（不含最前面4字节总长度头）
             int32_t h_total_len = mtypeFieldsLength + idlenFieldsLength + id.size() + body.size();
             int32_t n_total_len = htonl(h_total_len);
             DLOG("h_total_len:%d", h_total_len);
+
             std::string result;
-            result.reserve(h_total_len);
+            result.reserve(h_total_len); // 预分配内存减少扩容
+            // 按协议顺序拼接字段
             result.append((char *)&n_total_len, lenFieldsLength);
             result.append((char *)&mtype, mtypeFieldsLength);
             result.append((char *)&idlen, idlenFieldsLength);
@@ -181,11 +139,12 @@ namespace rpc
         }
 
     private:
-        static const size_t lenFieldsLength = 4;   // Len 字段固定 4 字节
-        static const size_t mtypeFieldsLength = 4; // mtype 字段固定 4 字节
-        static const size_t idlenFieldsLength = 4; // idlen 字段固定 4 字节
+        static const size_t lenFieldsLength = 4;   // 最外层总长度字段 4字节
+        static const size_t mtypeFieldsLength = 4; // 消息类型字段 4字节
+        static const size_t idlenFieldsLength = 4; // 请求ID长度字段 4字节
     };
 
+    // LV协议工厂
     class ProtocolFactory
     {
     public:
@@ -196,44 +155,41 @@ namespace rpc
         }
     };
 
-    // -------------------------------------------------------------------------
-    // MuduoConnection —— BaseConnection 的 Muduo 实现
-    //
-    // 组合 BaseProtocol + TcpConnectionPtr，是业务层「发消息/关连接」的入口。
-    //
-    //   send(msg)  → _protocol->serialize(msg) → _conn->send(binary)
-    //
-    // 每条 TCP 连接对应一个 MuduoConnection 实例：
-    //   · Server 端：_conns 映射表管理（支持多连接）
-    //   · Client 端：_conn 单成员持有（单连接）
-    // -------------------------------------------------------------------------
+    // 封装muduo连接对象，适配上层BaseConnection抽象接口
     class MuduoConnection : public BaseConnection
     {
     public:
         using ptr = std::shared_ptr<MuduoConnection>;
 
+        // 构造：绑定muduo原生连接+协议解析器
         MuduoConnection(const muduo::net::TcpConnectionPtr &conn, const BaseProtocol::ptr &protocol)
             : _protocol(protocol), _conn(conn) {}
 
+        // 发送消息，内部完成协议打包发送
         virtual void send(const BaseMessage::ptr &msg) override
         {
             std::string body = _protocol->serialize(msg);
             _conn->send(body);
         }
+
+        // 半关闭连接
         virtual void shutdown() override
         {
             _conn->shutdown();
         }
+
+        // 判断连接是否存活
         virtual bool connected() override
         {
             return _conn->connected();
         }
 
     private:
-        BaseProtocol::ptr _protocol;
-        muduo::net::TcpConnectionPtr _conn;
+        BaseProtocol::ptr _protocol;        // 协议解析对象
+        muduo::net::TcpConnectionPtr _conn; // muduo原生连接
     };
 
+    // 连接对象工厂
     class ConnectionFactory
     {
     public:
@@ -244,57 +200,44 @@ namespace rpc
         }
     };
 
-
-    // -------------------------------------------------------------------------
-    // MuduoServer —— BaseServer 的 Muduo 实现（TCP 服务端）
-    //
-    // 【线程模型】
-    //   单线程 EventLoop（_baseloop），start() 中 loop() 阻塞当前线程。
-    //   所有连接的 IO 和回调在同一线程执行（与 Muduo 默认单线程模式一致）。
-    //
-    // 【连接管理】
-    //   _conns：TcpConnectionPtr → BaseConnection::ptr 映射表
-    //   onConnection(建立) → 创建 MuduoConnection 插入映射 → _cb_connection
-    //   onConnection(断开) → 从映射移除 → _cb_close
-    //
-    // 【消息处理循环】（onMessage，与 MuduoClient 逻辑相同）
-    //   while(true):
-    //     canProcessed? → 否：检查超 64KB 则断开，否则 break 等半包
-    //     onMessage 解析 → 失败则断开
-    //     查 _conns 得 BaseConnection → 调用 _cb_message（通常 Dispatcher）
-    //
-    // 【使用方】rpc_server.hpp 中 RpcServer / RegistryServer / TopicServer
-    // -------------------------------------------------------------------------
+    // 基于muduo封装RPC服务端，实现BaseServer抽象
     class MuduoServer : public BaseServer
     {
     public:
         using ptr = std::shared_ptr<MuduoServer>;
+
+        // 构造服务端  :port 监听端口
         MuduoServer(int port)
             : _server(&_baseloop, muduo::net::InetAddress("0.0.0.0", port), "MuduoServer",
                       muduo::net::TcpServer::kReusePort),
               _protocol(ProtocolFactory::create()) {}
 
+        // 启动服务：注册回调、开启监听、启动事件循环（阻塞）
         virtual void start()
         {
+            // 注册连接建立/断开回调
             _server.setConnectionCallback(std::bind(&MuduoServer::onConnection, this, std::placeholders::_1));
+            // 注册收到数据回调
             _server.setMessageCallback(std::bind(&MuduoServer::onMessage, this,
                                                  std::placeholders::_1, std::placeholders::_2, std::placeholders::_3));
-            _server.start();  // 开始 listen
-            _baseloop.loop(); // 阻塞：事件循环（直到进程退出）
+            _server.start();  // 启动listen监听
+            _baseloop.loop(); // 主线程进入事件循环，阻塞运行
         }
 
     private:
-        // Muduo 连接建立/断开回调 → 转换为 BaseConnection 通知上层
+        // 连接建立/断开回调入口  :conn muduo原生连接
         void onConnection(const muduo::net::TcpConnectionPtr &conn)
         {
             if (conn->connected())
             {
                 std::cout << "连接建立！\n";
+                // 封装为自定义连接存入管理表
                 auto muduo_conn = ConnectionFactory::create(conn, _protocol);
                 {
                     std::unique_lock<std::mutex> lock(_mutex);
                     _conns.insert(std::make_pair(conn, muduo_conn));
                 }
+                // 触发上层连接建立回调
                 if (_cb_connection)
                     _cb_connection(muduo_conn);
             }
@@ -312,21 +255,23 @@ namespace rpc
                     muduo_conn = it->second;
                     _conns.erase(conn);
                 }
+                // 触发上层连接关闭回调
                 if (_cb_close)
                     _cb_close(muduo_conn);
             }
         }
 
-        // Muduo 收到数据回调 → LV 协议解析 → 可能一次解析多条（粘包）
+        // 收到网络数据回调：循环解析多条消息，处理粘包  : conn 对应连接  buf 收到数据缓冲区
         void onMessage(const muduo::net::TcpConnectionPtr &conn, muduo::net::Buffer *buf, muduo::Timestamp)
         {
             DLOG("连接有数据到来, 开始处理！");
             auto base_buf = BufferFactory::create(buf);
             while (1)
-            {   
-                // 半包：数据不够一条完整消息
+            {
+                // 半包不足一条消息，退出循环等待后续数据
                 if (_protocol->canProcessed(base_buf) == false)
                 {
+                    // 缓冲区数据超限判定异常，断开防攻击
                     if (base_buf->readableSize() > maxDataSize)
                     {
                         conn->shutdown();
@@ -339,6 +284,7 @@ namespace rpc
                 DLOG("缓冲区中数据可处理！");
                 BaseMessage::ptr msg;
                 bool ret = _protocol->onMessage(base_buf, msg);
+                // 协议解析出错，断开非法连接
                 if (ret == false)
                 {
                     conn->shutdown();
@@ -346,6 +292,7 @@ namespace rpc
                     return;
                 }
                 DLOG("消息反序列化成功！");
+                // 查找连接对象，向上分发消息回调
                 BaseConnection::ptr base_conn;
                 {
                     std::unique_lock<std::mutex> lock(_mutex);
@@ -364,14 +311,15 @@ namespace rpc
         }
 
     private:
-        const size_t maxDataSize = (1 << 16);  // 64KB，半包超过此大小视为异常并断开
-        BaseProtocol::ptr _protocol;
-        muduo::net::EventLoop _baseloop;
-        muduo::net::TcpServer _server;
-        std::mutex _mutex;
-        std::unordered_map<muduo::net::TcpConnectionPtr, BaseConnection::ptr> _conns;
+        const size_t maxDataSize = (1 << 16);                                         // 最大单连接缓存上限64KB
+        BaseProtocol::ptr _protocol;                                                  // 协议解析实例
+        muduo::net::EventLoop _baseloop;                                              // 服务端主线程事件循环
+        muduo::net::TcpServer _server;                                                // muduo原生Tcp服务
+        std::mutex _mutex;                                                            // 连接表互斥锁
+        std::unordered_map<muduo::net::TcpConnectionPtr, BaseConnection::ptr> _conns; // 所有在线连接管理
     };
 
+    // 服务端工厂
     class ServerFactory
     {
     public:
@@ -382,50 +330,40 @@ namespace rpc
         }
     };
 
-    // -------------------------------------------------------------------------
-    // MuduoClient —— BaseClient 的 Muduo 实现（TCP 客户端）
-    //
-    // 【与 MuduoServer 的关键差异】
-    //
-    //   项目         MuduoServer              MuduoClient
-    //   ─────────────────────────────────────────────────────────────
-    //   EventLoop    主线程 _baseloop         独立 EventLoopThread
-    //   连接数       多连接 _conns 映射       单连接 _conn
-    //   connect()    无（被动 accept）        主动连接 + CountDownLatch 阻塞等待
-    //   start()      loop() 阻塞              connect() 阻塞到握手完成
-    //
-    // 【connect() 同步机制】
-    //   _downlatch(1) 初始为 1
-    //   onConnection(建立) → countDown() 唤醒 wait()
-    //   保证 connect() 返回时 _conn 已可用
-    //
-    // 【使用方】rpc_client.hpp 中 RpcClient / RegistryClient / TopicClient 等
-    // -------------------------------------------------------------------------
+    // 基于muduo封装RPC客户端，实现BaseClient抽象
     class MuduoClient : public BaseClient
     {
     public:
         using ptr = std::shared_ptr<MuduoClient>;
 
+        // 构造客户端  :sip 服务端IP  sport 服务端端口
         MuduoClient(const std::string &sip, int sport)
             : _protocol(ProtocolFactory::create()),
               _baseloop(_loopthread.startLoop()),
               _downlatch(1),
               _client(_baseloop, muduo::net::InetAddress(sip, sport), "MuduoClient") {}
 
+        // 发起连接，阻塞等待连接建立完成再返回
         virtual void connect() override
         {
             DLOG("设置回调函数,连接服务器");
+            // 注册连接回调
             _client.setConnectionCallback(std::bind(&MuduoClient::onConnection, this, std::placeholders::_1));
+            // 注册消息回调
             _client.setMessageCallback(std::bind(&MuduoClient::onMessage, this,
                                                  std::placeholders::_1, std::placeholders::_2, std::placeholders::_3));
             _client.connect();
-            _downlatch.wait(); // 阻塞直到 onConnection 中 countDown
+            _downlatch.wait(); // 阻塞直到连接成功计数器归零
             DLOG("连接服务器成功！");
         }
+
+        // 断开服务端连接
         virtual void shutdown() override
         {
             _client.disconnect();
         }
+
+        // 发送消息  ：msg 待发送消息
         virtual bool send(const BaseMessage::ptr &msg) override
         {
             if (connected() == false)
@@ -436,22 +374,27 @@ namespace rpc
             _conn->send(msg);
             return true;
         }
+
+        // 获取当前连接对象
         virtual BaseConnection::ptr connection() override
         {
             return _conn;
         }
+
+        // 判断连接是否正常
         virtual bool connected()
         {
             return (_conn && _conn->connected());
         }
 
     private:
+        // 客户端连接建立/断开回调
         void onConnection(const muduo::net::TcpConnectionPtr &conn)
         {
             if (conn->connected())
             {
                 std::cout << "连接建立！\n";
-                _downlatch.countDown(); // 计数--, 为0时唤醒阻塞
+                _downlatch.countDown(); // 唤醒connect阻塞等待
                 _conn = ConnectionFactory::create(conn, _protocol);
             }
             else
@@ -461,7 +404,7 @@ namespace rpc
             }
         }
 
-        // 消息解析逻辑与 MuduoServer::onMessage 相同，但直接用 _conn 回调
+        // 客户端收数据回调，循环解析多条消息处理粘包
         void onMessage(const muduo::net::TcpConnectionPtr &conn, muduo::net::Buffer *buf, muduo::Timestamp)
         {
             DLOG("连接有数据到来, 开始处理！");
@@ -470,6 +413,7 @@ namespace rpc
             {
                 if (_protocol->canProcessed(base_buf) == false)
                 {
+                    // 数据超限判定异常断开
                     if (base_buf->readableSize() > maxDataSize)
                     {
                         conn->shutdown();
@@ -482,6 +426,7 @@ namespace rpc
                 DLOG("缓冲区中数据可处理！");
                 BaseMessage::ptr msg;
                 bool ret = _protocol->onMessage(base_buf, msg);
+                // 协议非法断开连接
                 if (ret == false)
                 {
                     conn->shutdown();
@@ -489,21 +434,23 @@ namespace rpc
                     return;
                 }
                 DLOG("缓冲区中数据解析完毕，调用回调函数进行处理！");
+                // 向上分发消息回调
                 if (_cb_message)
                     _cb_message(_conn, msg);
             }
         }
 
     private:
-        const size_t maxDataSize = (1 << 16);
-        BaseProtocol::ptr _protocol;
-        BaseConnection::ptr _conn;
-        muduo::CountDownLatch _downlatch;
-        muduo::net::EventLoopThread _loopthread;
-        muduo::net::EventLoop *_baseloop;
-        muduo::net::TcpClient _client;
+        const size_t maxDataSize = (1 << 16);    // 单连接最大缓存64KB
+        BaseProtocol::ptr _protocol;             // 协议解析器
+        BaseConnection::ptr _conn;               // 当前客户端连接
+        muduo::CountDownLatch _downlatch;        // 连接同步等待器
+        muduo::net::EventLoopThread _loopthread; // 客户端独立事件循环线程
+        muduo::net::EventLoop *_baseloop;        // 循环指针
+        muduo::net::TcpClient _client;           // muduo原生客户端
     };
 
+    // 客户端工厂
     class ClientFactory
     {
     public:
