@@ -6,45 +6,6 @@ namespace rpc
 {
     namespace client
     {
-        // =========================================================================
-        // client/rpc_registry.hpp —— 服务注册发现客户端（test2 客户端侧）
-        //
-        // 【在框架中的位置】
-        //
-        //   server/rpc_registry.hpp  → 注册中心：PDManager / ProviderManager
-        //   client/rpc_registry.hpp  → 本文件：Provider / Discoverer / MethodHost
-        //   client/rpc_client.hpp  → RegistryClient / DiscoveryClient / RpcClient 组装
-        //
-        // 【本文件三个类】
-        //
-        //   Provider    → RpcServer 向注册中心注册 method + host（SERVICE_REGISTRY）
-        //   MethodHost  → 某 method 的 Provider 地址列表 + 轮询选择
-        //   Discoverer  → 服务发现 + 接收上下线推送 + 本地缓存 Provider 地址
-        //
-        // 【test2 客户端流程】
-        //
-        //   RpcServer 侧：
-        //     RegistryClient → Provider::registryMethod → 注册中心
-        //
-        //   RpcClient 侧（enableDiscovery=true）：
-        //     DiscoveryClient → Discoverer::serviceDiscovery → 拿到 Provider 地址
-        //     → RpcClient 连接 Provider 发 RPC
-        //     注册中心推送 SERVICE_ONLINE/OFFLINE → Discoverer::onServiceRequest
-        //
-        // 【与 server 端对应关系】
-        //
-        //   客户端类          服务端类              消息 optype
-        //   ─────────────────────────────────────────────────────
-        //   Provider          ProviderManager       SERVICE_REGISTRY
-        //   Discoverer        DiscovererManager     SERVICE_DISCOVER / ONLINE / OFFLINE
-        // =========================================================================
-
-        // -------------------------------------------------------------------------
-        // Provider —— 服务提供者注册客户端
-        //
-        // 由 RegistryClient 持有，RpcServer 构造 RegistryClient 后调用 registryMethod。
-        // 向注册中心发送 SERVICE_REGISTRY，携带 method 与对外 RPC 地址 host。
-        // -------------------------------------------------------------------------
         class Provider
         {
         public:

@@ -3,42 +3,6 @@
 #include "../common/message.hpp"
 #include <set>
 
-// =========================================================================
-// rpc_registry.hpp —— 服务注册中心服务端（test2 注册发现核心）
-//
-// 【在框架中的位置】
-//
-//   client/rpc_registry.hpp  → Provider 发注册、Discoverer 发发现/收通知
-//   server/rpc_registry.hpp  → 本文件：注册中心维护 Provider/Discoverer 状态
-//   server/rpc_server.hpp    → RegistryServer 持有 PDManager，监听注册中心端口
-//
-// 【本文件三个类】
-//
-//   ProviderManager    → 管理「谁提供了什么 RPC 方法」（method → 地址列表）
-//   DiscovererManager  → 管理「谁关心什么方法」（用于推送上下线通知）
-//   PDManager          → 统一入口：处理 ServiceRequest，协调上述两个 Manager
-//
-// 【test2 服务注册发现全流程】
-//
-//   1. RegistryServer 启动（registry_server.cpp，如 8080 端口）
-//   2. RpcServer 启动时向注册中心注册（Provider → SERVICE_REGISTRY）
-//      PDManager::onServiceRequest → addProvider → onlineNotify
-//   3. RpcClient 服务发现（Discoverer → SERVICE_DISCOVER）
-//      PDManager → addDiscoverer → discoverResponse 返回 Provider 地址列表
-//   4. 新 Provider 上线 → onlineNotify → 向已发现该 method 的客户端推 SERVICE_ONLINE
-//   5. Provider 断连 → onConnShutdown → offlineNotify → 推 SERVICE_OFFLINE
-//
-// 【与客户端的对应关系】
-//
-//   服务端类              客户端类              消息 optype
-//   ─────────────────────────────────────────────────────────────
-//   ProviderManager       client::Provider      SERVICE_REGISTRY
-//   discoverResponse      client::Discoverer    SERVICE_DISCOVER
-//   DiscovererManager     client::Discoverer    SERVICE_ONLINE / OFFLINE
-//
-// 【Dispatcher 注册】（rpc_server.hpp RegistryServer）
-//   registerHandler<ServiceRequest>(REQ_SERVICE, PDManager::onServiceRequest)
-// =========================================================================
 namespace rpc
 {
     namespace server
@@ -47,25 +11,33 @@ namespace rpc
         // ProviderManager —— 服务提供者（Provider）注册表
         //
         // 维护两张映射：
-        //   _conns     : BaseConnection → Provider   （哪条连接是 Provider）
-        //   _providers : method 名 → set<Provider>  （某方法有哪些 Provider 实例）
+        //   _conns     : BaseConnection → Provider   （哪条连接对应一个服务提供者）
+        //   _providers : method 名 → set<Provider>  （某个方法有哪些提供者实例）
         //
-        // Provider 结构：conn（与注册中心的连接）、host（对外 RPC 地址）、methods（已注册方法列表）
-        // 同一连接可多次注册不同 method（RpcServer 每 registerMethod 调一次 registryMethod）。
+        // Provider 结构：
+        //   conn：与注册中心的长连接
+        //   host：该服务对外提供RPC调用的IP+端口地址
+        //   methods：当前该提供者已经注册的全部方法名列表
+        // 同一连接可以多次注册不同方法，每次注册都会触发注册表更新
         // -------------------------------------------------------------------------
         class ProviderManager
         {
         public:
             using ptr = std::shared_ptr<ProviderManager>;
+
+            // 单个服务提供者信息结构体
             struct Provider
             {
                 using ptr = std::shared_ptr<Provider>;
-                std::mutex _mutex;
-                BaseConnection::ptr conn;         // 与注册中心的长连接
-                Address host;                     // Provider 对外提供 RPC 的 <ip, port>
-                std::vector<std::string> methods; // 该 Provider 已注册的方法名列表
+                std::mutex _mutex;                // 成员methods读写互斥锁
+                BaseConnection::ptr conn;         // 指向注册中心的长连接
+                Address host;                     // 对外RPC服务地址 <ip, port>
+                std::vector<std::string> methods; // 当前已注册的所有方法名
+
+                // 构造绑定连接与服务地址
                 Provider(const BaseConnection::ptr &c, const Address &h) : conn(c), host(h) {}
 
+                // 线程安全追加注册方法名
                 void appendMethod(const std::string &method)
                 {
                     std::unique_lock<std::mutex> lock(_mutex);
@@ -73,12 +45,14 @@ namespace rpc
                 }
             };
 
-            // SERVICE_REGISTRY 时调用：按连接查找或创建 Provider，加入 method 的提供者集合
+            // 处理服务注册请求：新增/复用Provider，并关联对应方法
+            // :c 提供者与注册中心的连接  h 提供者对外服务地址  method 待注册方法名
             void addProvider(const BaseConnection::ptr &c, const Address &h, const std::string &method)
             {
                 Provider::ptr provider;
                 {
                     std::unique_lock<std::mutex> lock(_mutex);
+                    // 查找当前连接是否已有对应的Provider
                     auto it = _conns.find(c);
                     if (it != _conns.end())
                     {
@@ -86,16 +60,19 @@ namespace rpc
                     }
                     else
                     {
+                        // 新建Provider并存入连接映射表
                         provider = std::make_shared<Provider>(c, h);
                         _conns.insert(std::make_pair(c, provider));
                     }
+                    // 将当前Provider加入该方法的提供者集合
                     auto &providers = _providers[method];
                     providers.insert(provider);
                 }
+                // 方法加入当前Provider自身列表
                 provider->appendMethod(method);
             }
 
-            // 连接断开前获取 Provider 信息，用于 offlineNotify
+            // 根据连接查找对应的Provider对象   :c 连接对象
             Provider::ptr getProvider(const BaseConnection::ptr &c)
             {
                 std::unique_lock<std::mutex> lock(_mutex);
@@ -107,7 +84,7 @@ namespace rpc
                 return Provider::ptr();
             }
 
-            // Provider 连接断开：从各 method 的提供者集合中移除，删除 _conns 映射
+            // 连接断开时删除对应Provider，清理所有方法下的提供者引用   :c 断开的连接对象
             void delProvider(const BaseConnection::ptr &c)
             {
                 std::unique_lock<std::mutex> lock(_mutex);
@@ -116,15 +93,17 @@ namespace rpc
                 {
                     return;
                 }
+                // 遍历该提供者所有注册方法，从每个方法集合中移除自身
                 for (auto &method : it->second->methods)
                 {
                     auto &providers = _providers[method];
                     providers.erase(it->second);
                 }
+                // 删除连接映射
                 _conns.erase(it);
             }
 
-            // SERVICE_DISCOVER 响应：查询某 method 当前所有 Provider 的 host 地址
+            // 查询指定方法所有可用服务提供者地址
             std::vector<Address> methodHosts(const std::string &method)
             {
                 std::unique_lock<std::mutex> lock(_mutex);
@@ -142,34 +121,40 @@ namespace rpc
             }
 
         private:
-            std::mutex _mutex;
+            std::mutex _mutex; // 整张注册表读写互斥锁
+            // key:方法名, value:该方法所有提供者集合
             std::unordered_map<std::string, std::set<Provider::ptr>> _providers;
+            // key:连接对象, value:该连接对应的服务提供者
             std::unordered_map<BaseConnection::ptr, Provider::ptr> _conns;
         };
 
         // -------------------------------------------------------------------------
-        // DiscovererManager —— 服务发现者（Discoverer）注册表 + 上下线推送
+        // DiscovererManager —— 服务发现者（Discoverer）注册表 + 服务上下线主动推送
         //
         // 维护两张映射：
         //   _conns       : BaseConnection → Discoverer
-        //   _discoverers : method 名 → set<Discoverer>  （关心该 method 的客户端）
+        //   _discoverers : method 名 → set<Discoverer>  （关心该方法的全部客户端）
         //
-        // 客户端每次 SERVICE_DISCOVER 某 method 时 addDiscoverer，后续该 method 的
-        // Provider 上下线会通过 notify() 向这些 Discoverer 推送 ServiceRequest 通知。
+        // 客户端每次发起 SERVICE_DISCOVER 查询某个方法时，都会被记录为该方法的订阅发现者；
+        // 后续该方法提供者上下线时，注册中心主动推送上线/下线通知给所有订阅该方法的客户端
         // -------------------------------------------------------------------------
         class DiscovererManager
         {
         public:
             using ptr = std::shared_ptr<DiscovererManager>;
 
+            // 服务发现者结构体，代表一个发起过服务发现的客户端连接
             struct Discoverer
             {
                 using ptr = std::shared_ptr<Discoverer>;
                 std::mutex _mutex;
-                BaseConnection::ptr conn;
-                std::vector<std::string> methods; // 该客户端发现过的 method 列表
+                BaseConnection::ptr conn;         // 客户端连接
+                std::vector<std::string> methods; // 该客户端查询订阅过的所有方法
+
+                // 构造绑定客户端连接
                 Discoverer(const BaseConnection::ptr &c) : conn(c) {}
 
+                // 线程安全追加订阅方法
                 void appendMethod(const std::string &method)
                 {
                     std::unique_lock<std::mutex> lock(_mutex);
@@ -177,7 +162,7 @@ namespace rpc
                 }
             };
 
-            // SERVICE_DISCOVER 时调用：记录「该连接关心 method」
+            // 记录客户端订阅某个方法，新增/复用Discoverer对象  :c 客户端连接  method 订阅的方法名
             Discoverer::ptr addDiscoverer(const BaseConnection::ptr &c, const std::string &method)
             {
                 Discoverer::ptr discoverer;
@@ -193,6 +178,7 @@ namespace rpc
                         discoverer = std::make_shared<Discoverer>(c);
                         _conns.insert(std::make_pair(c, discoverer));
                     }
+                    // 将该发现者加入该方法的订阅集合
                     auto &discoverers = _discoverers[method];
                     discoverers.insert(discoverer);
                 }
@@ -200,7 +186,7 @@ namespace rpc
                 return discoverer;
             }
 
-            // Discoverer 连接断开：从各 method 的发现者集合中移除
+            // 客户端连接断开，清理该发现者在所有方法中的订阅记录  c 断开的客户端连接
             void delDiscoverer(const BaseConnection::ptr &c)
             {
                 std::unique_lock<std::mutex> lock(_mutex);
@@ -209,28 +195,30 @@ namespace rpc
                 {
                     return;
                 }
+                // 遍历所有订阅方法，移除自身订阅
                 for (auto &method : it->second->methods)
                 {
-                    auto& discoverers = _discoverers[method];
+                    auto &discoverers = _discoverers[method];
                     discoverers.erase(it->second);
                 }
                 _conns.erase(it);
             }
 
-            // Provider 新注册或上线后，通知所有关心该 method 的 Discoverer
+            // 服务提供者上线通知，推送给所有订阅该方法的客户端   :method 上线服务对应的方法名  host 上线服务地址
             void onlineNotify(const std::string &method, const Address &host)
             {
                 return notify(method, host, ServiceOptype::SERVICE_ONLINE);
             }
 
-            // Provider 断连后，通知所有关心该 method 的 Discoverer
+            // 服务提供者下线通知，推送给所有订阅该方法的客户端   :method 下线服务对应的方法名  host 下线服务地址
             void offlineNotify(const std::string &method, const Address &host)
             {
                 return notify(method, host, ServiceOptype::SERVICE_OFFLINE);
             }
 
         private:
-            // 向关心 method 的所有 Discoverer 连接推送 ServiceRequest（非响应，无 rid 匹配）
+            // 内部通用推送函数：构造上下线通知报文并批量发送给订阅客户端
+            // :method 目标方法名  host 服务节点地址  optype 上线/下线操作类型
             void notify(const std::string &method, const Address &host, ServiceOptype optype)
             {
                 std::unique_lock<std::mutex> lock(_mutex);
@@ -239,12 +227,14 @@ namespace rpc
                 {
                     return;
                 }
+                // 构造主动推送的服务通知请求报文
                 auto msg_req = MessageFactory::create<ServiceRequest>();
                 msg_req->setId(UUID::uuid());
                 msg_req->setMType(MType::REQ_SERVICE);
                 msg_req->setMethod(method);
                 msg_req->setHost(host);
                 msg_req->setOptype(optype);
+                // 遍历所有订阅者逐个发送
                 for (auto &discoverer : it->second)
                 {
                     discoverer->conn->send(msg_req);
@@ -252,25 +242,22 @@ namespace rpc
             }
 
         private:
-            std::mutex _mutex;
+            std::mutex _mutex; // 订阅表全局互斥锁
+            // key:方法名, value:订阅该方法的所有客户端集合
             std::unordered_map<std::string, std::set<Discoverer::ptr>> _discoverers;
+            // key:客户端连接, value:对应发现者对象
             std::unordered_map<BaseConnection::ptr, Discoverer::ptr> _conns;
         };
 
-        // -------------------------------------------------------------------------
-        // PDManager —— Provider + Discoverer 统一管理器（注册中心业务入口）
+        // PDManager —— Provider + Discoverer 统一管理器（注册中心核心业务入口）
+        // onServiceRequest 分支逻辑：
+        //   SERVICE_REGISTRY  → 注册服务 + 推送上线通知 + 回复注册响应
+        //   SERVICE_DISCOVER  → 记录订阅关系 + 查询并返回所有服务地址
+        //   非法操作类型      → 返回错误响应
         //
-        // RegistryServer 构造时创建，注册为 Dispatcher 的 REQ_SERVICE Handler。
-        //
-        // onServiceRequest 分支：
-        //   SERVICE_REGISTRY  → addProvider + onlineNotify + registryResponse
-        //   SERVICE_DISCOVER  → addDiscoverer + discoverResponse
-        //   其他              → errorResponse(RCODE_INVALID_OPTYPE)
-        //
-        // onConnShutdown（RegistryServer::onConnShutdown 转发）：
-        //   若断连方是 Provider → 对每个 method 发 offlineNotify → delProvider
-        //   无论何种连接       → delDiscoverer
-        // -------------------------------------------------------------------------
+        // onConnShutdown 连接断开处理：
+        //   若断开方是服务提供者 → 逐个推送下线通知给对应订阅者 + 注销Provider
+        //   无论何种连接       → 清理该客户端的所有订阅记录
         class PDManager
         {
         public:
@@ -282,20 +269,27 @@ namespace rpc
             {
             }
 
+            // 处理客户端发来的服务注册/发现请求
+            // : conn 对应客户端连接  msg 解析完成的服务请求报文
             void onServiceRequest(const BaseConnection::ptr &conn, const ServiceRequest::ptr &msg)
             {
                 ServiceOptype optype = msg->optype();
                 if (optype == ServiceOptype::SERVICE_REGISTRY)
                 {
                     ILOG("%s:%d 注册服务 %s", msg->host().first.c_str(), msg->host().second, msg->method().c_str());
+                    // 注册服务提供者
                     _providers->addProvider(conn, msg->host(), msg->method());
+                    // 推送上线通知给该方法所有订阅客户端
                     _discoverers->onlineNotify(msg->method(), msg->host());
+                    // 回复注册成功响应
                     return registryResponse(conn, msg);
                 }
                 else if (optype == ServiceOptype::SERVICE_DISCOVER)
                 {
                     ILOG("客户端要进行 %s 服务发现！", msg->method().c_str());
+                    // 记录客户端对该方法的订阅关系
                     _discoverers->addDiscoverer(conn, msg->method());
+                    // 查询并返回所有服务节点
                     return discoverResponse(conn, msg);
                 }
                 else
@@ -305,8 +299,10 @@ namespace rpc
                 }
             }
 
+            // 连接断开统一处理入口  : conn 断开的连接对象
             void onConnShutdown(const BaseConnection::ptr &conn)
             {
+                // 判断是否为服务提供者，若为提供者则触发下线通知
                 auto provider = _providers->getProvider(conn);
                 if (provider.get() != nullptr)
                 {
@@ -317,10 +313,12 @@ namespace rpc
                     }
                     _providers->delProvider(conn);
                 }
+                // 清理该连接对应的所有订阅信息
                 _discoverers->delDiscoverer(conn);
             }
 
         private:
+            // 构造并回复操作类型非法错误响应  :conn 客户端连接  msg 原始请求报文
             void errorResponse(const BaseConnection::ptr &conn, const ServiceRequest::ptr &msg)
             {
                 auto msg_rsp = MessageFactory::create<ServiceResponse>();
@@ -331,7 +329,7 @@ namespace rpc
                 conn->send(msg_rsp);
             }
 
-            // 注册成功响应：仅 rcode + optype
+            // 回复服务注册成功响应    :conn 提供者连接   msg 原始注册请求
             void registryResponse(const BaseConnection::ptr &conn, const ServiceRequest::ptr &msg)
             {
                 auto msg_rsp = MessageFactory::create<ServiceResponse>();
@@ -342,13 +340,14 @@ namespace rpc
                 conn->send(msg_rsp);
             }
 
-            // 发现响应：返回当前 method 对应的所有 Provider 地址（空列表也表示发现成功）
+            //  处理服务发现：查询所有节点并组装地址列表回复客户端   :conn 发起发现的客户端连接  msg 原始发现请求
             void discoverResponse(const BaseConnection::ptr &conn, const ServiceRequest::ptr &msg)
             {
                 auto msg_rsp = MessageFactory::create<ServiceResponse>();
                 msg_rsp->setId(msg->rid());
                 msg_rsp->setMType(MType::RSP_SERVICE);
                 msg_rsp->setOptype(ServiceOptype::SERVICE_DISCOVER);
+                // 查询该方法全部服务地址
                 std::vector<Address> hosts = _providers->methodHosts(msg->method());
                 msg_rsp->setRCode(RCode::RCODE_OK);
                 msg_rsp->setMethod(msg->method());
@@ -357,8 +356,8 @@ namespace rpc
             }
 
         private:
-            ProviderManager::ptr _providers;
-            DiscovererManager::ptr _discoverers;
+            ProviderManager::ptr _providers;     // 服务提供者管理器
+            DiscovererManager::ptr _discoverers; // 服务订阅/发现者管理器
         };
     }
 }

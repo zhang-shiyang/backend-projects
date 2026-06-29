@@ -4,75 +4,43 @@
 #include <future>
 #include <functional>
 
-// =========================================================================
-// requestor.hpp —— 客户端请求-响应匹配器（异步 RPC 的基础设施）
-//
-// 【在框架中的位置】
-//
-//   客户端各业务模块在「发请求并等待响应」时都依赖本类：
-//
-//     RpcCaller    → 同步/异步 RPC 调用
-//     Provider     → 向注册中心注册服务
-//     Discoverer   → 服务发现
-//     TopicManager → create/subscribe/publish 等主题操作
-//
-//   上层模块负责构造具体请求消息（RpcRequest / ServiceRequest …），
-//   Requestor 只负责：登记 rid → 发送 → 响应到达时按 rid 唤醒等待方。
-//
-// 【核心机制：rid 映射表】
-//
-//   发送前：newDescribe 以 req->rid() 为 key 存入 _request_desc
-//   响应到：Dispatcher 收到 RSP_* → onResponse → 用 msg->rid() 查表
-//   匹配后：set_value(promise) 或触发 callback，再 delDescribe
-//
-//   rid 由 UUID::uuid() 在业务层生成；服务端响应必须 setId(req->rid()) 原样带回。
-//
-// 【与 Dispatcher 的配合】（rpc_client.hpp 等）
-//
-//   registerHandler<BaseMessage>(RSP_RPC,    Requestor::onResponse)
-//   registerHandler<BaseMessage>(RSP_SERVICE, Requestor::onResponse)
-//   registerHandler<BaseMessage>(RSP_TOPIC,   Requestor::onResponse)
-//
-//   推送类消息（如 TOPIC_PUBLISH）不走 Requestor，由独立 Handler 处理。
-//
-// 【三种 send 模式】（对应 fields.hpp 的 RType）
-//
-//   send(conn, req, rsp)           同步：内部 future.get() 阻塞直到响应
-//   send(conn, req, async_rsp)     异步：返回 future，调用方自行 get()
-//   send(conn, req, callback)      回调：响应到达时调用 std::function
-//
-// 【典型调用链】（同步 RPC）
-//
-//   RpcCaller::call
-//     → 构造 RpcRequest，setId(UUID::uuid())
-//     → Requestor::send(conn, req, rsp_msg)   // 阻塞
-//     → conn->send(req)                         // LV 协议发出
-//     … 服务端处理 …
-//     → Dispatcher → Requestor::onResponse
-//     → promise.set_value(msg) → send() 中 get() 返回
-// =========================================================================
 namespace rpc
 {
     namespace client
-    {
+    {   
+        // -------------------------------------------------------------------------
+        // Requestor —— 客户端请求应答匹配管理器
+        //
+        // 核心作用：依靠全局唯一 RID 实现「请求报文」与「响应报文」配对，
+        // 同时提供三种调用模式：同步阻塞 / future异步 / 回调异步。
+        //
+        // 工作流程：
+        // 1. 发起send时，以RID为key创建RequestDescribe存入映射表，登记等待方式
+        // 2. 收到服务端响应后，onResponse根据RID查找请求记录，唤醒future或执行回调
+        // 3. 处理完毕删除该RID记录，防止内存堆积与串号匹配问题
+        // -------------------------------------------------------------------------
         class Requestor
         {
         public:
             using ptr = std::shared_ptr<Requestor>;
+            // 响应回调类型：收到应答后传入完整响应消息
             using RequestCallback = std::function<void(const BaseMessage::ptr &)>;
+            // 异步返回类型：std::future用于等待响应结果
             using AsyncResponse = std::future<BaseMessage::ptr>;
 
-            // 一次待完成的请求：原始请求 + 等待方式（promise 或 callback）
+            // 单次未完成请求上下文描述结构体
+            // 保存原始请求、等待模式、同步promise、异步回调，用于收到响应后匹配处理
             struct RequestDescribe
             {
                 using ptr = std::shared_ptr<RequestDescribe>;
-                BaseMessage::ptr request;                // 原始请求消息（备查，匹配主要靠 rid）
-                RType rtype;                             // 等待方式：REQ_ASYNC 或 REQ_CALLBACK
-                std::promise<BaseMessage::ptr> response; // 同步/异步模式：响应到达时 set_value
-                RequestCallback callback;                // 回调模式：响应到达时触发
+                BaseMessage::ptr request;                // 原始请求报文（留存备查，匹配核心依靠RID）
+                RType rtype;                             // 请求等待模式：同步future / 回调模式
+                std::promise<BaseMessage::ptr> response; // 同步/异步future模式：收到结果填充值唤醒等待线程
+                RequestCallback callback;                // 回调模式：收到响应后执行自定义回调函数
             };
 
-            // Dispatcher 注册的响应回调：按 rid 查找并完成对应的等待
+            // 分发器注册的响应统一处理入口，完成应答匹配与结果交付
+            // :conn 收到响应的客户端连接  msg 服务端返回的响应消息
             void onResponse(const BaseConnection::ptr &conn, BaseMessage::ptr &msg)
             {
                 std::string rid = msg->rid();
@@ -82,6 +50,7 @@ namespace rpc
                     ELOG("收到响应 - %s, 但是未找到对应的请求描述！", rid.c_str());
                     return;
                 }
+                // 根据请求类型分发处理逻辑
                 if (rdp->rtype == RType::REQ_ASYNC)
                 {
                     rdp->response.set_value(msg);
@@ -95,10 +64,12 @@ namespace rpc
                 {
                     ELOG("请求类型未知！!");
                 }
+                // 匹配完成，删除请求记录
                 delDescribe(rid);
             }
 
-            // 异步模式：返回 future，不阻塞当前线程
+            // 异步Future模式发送请求，立即返回future不阻塞当前线程
+            // :conn 客户端连接对象  req 待发送请求报文（必须已提前设置RID）  async_rsp 输出future对象，后续可get()阻塞获取响应
             bool send(const BaseConnection::ptr &conn, const BaseMessage::ptr &req, AsyncResponse &async_rsp)
             {
                 RequestDescribe::ptr rdp = newDescribe(req, RType::REQ_ASYNC);
@@ -112,7 +83,8 @@ namespace rpc
                 return true;
             }
 
-            // 同步模式：阻塞直到 onResponse 中 set_value（RpcCaller / Provider 等常用）
+            // 同步阻塞模式发送请求，调用get()阻塞直到收到应答
+            // :conn 客户端连接对象  req 待发送请求报文（必须已提前设置RID）  rsp 输出收到的响应报文
             bool send(const BaseConnection::ptr &conn, const BaseMessage::ptr &req, BaseMessage::ptr &rsp)
             {
                 AsyncResponse rsp_future;
@@ -125,7 +97,8 @@ namespace rpc
                 return true;
             }
 
-            // 回调模式：响应到达时异步触发 callback（RpcCaller 异步 call 使用）
+            // 回调异步模式发送请求，响应到达自动执行传入回调函数
+            // :conn 客户端连接对象  req 待发送请求报文（必须已提前设置RID）  cb 响应到达后的回调处理函数
             bool send(const BaseConnection::ptr &conn, const BaseMessage::ptr &req, const RequestCallback &cb)
             {
                 RequestDescribe::ptr rdp = newDescribe(req, RType::REQ_CALLBACK, cb);
@@ -139,7 +112,8 @@ namespace rpc
             }
 
         private:
-            // 发送前登记：rid → RequestDescribe（调用方需已 setId）
+            // 创建请求上下文并插入全局映射表，完成请求预登记
+            // :req 已分配RID的请求消息  rtype 请求等待模式  cb 回调模式对应的回调函数，默认空  return 新建请求描述对象
             RequestDescribe::ptr newDescribe(const BaseMessage::ptr &req, RType rtype,
                                              const RequestCallback &cb = RequestCallback())
             {
@@ -155,9 +129,10 @@ namespace rpc
                 return rd;
             }
 
+            // 根据RID查找未完成请求上下文
+            //:rid 请求唯一编号  return 找到返回请求描述对象，未找到返回空智能指针
             RequestDescribe::ptr getDescribe(const std::string &rid)
             {
-                // 根据响应中的 rid 查找尚未完成的请求描述
                 std::unique_lock<std::mutex> lock(_mutex);
                 auto it = _request_desc.find(rid);
                 if (it == _request_desc.end())
@@ -167,16 +142,17 @@ namespace rpc
                 return it->second;
             }
 
+            // 应答处理完毕，移除RID对应的请求记录，防止内存泄漏与串号
+            // :rid 请求唯一编号
             void delDescribe(const std::string &rid)
             {
-                // 响应处理完毕后从映射表移除，避免 rid 重复使用造成误匹配
                 std::unique_lock<std::mutex> lock(_mutex);
                 _request_desc.erase(rid);
             }
 
         private:
-            std::mutex _mutex;                                                   // 保护 _request_desc 的并发读写
-            std::unordered_map<std::string, RequestDescribe::ptr> _request_desc; // rid → 待完成请求
+            std::mutex _mutex;          // 请求映射表多线程读写互斥锁                                        
+            std::unordered_map<std::string, RequestDescribe::ptr> _request_desc; // RID → 正在等待应答的请求上下文
         };
     }
 }

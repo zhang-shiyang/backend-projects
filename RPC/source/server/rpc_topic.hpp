@@ -3,50 +3,25 @@
 #include "../common/message.hpp"
 #include <unordered_map>
 #include <unordered_set>
-// =========================================================================
-        // server/rpc_topic.hpp —— 主题发布/订阅服务端（test3 核心）
-        //
-        // 【在框架中的位置】
-        //
-        //   client/rpc_topic.hpp  → 客户端 create/subscribe/publish
-        //   server/rpc_topic.hpp  → 本文件：TopicManager 维护主题与订阅者
-        //   server/rpc_server.hpp → TopicServer 持有 TopicManager，监听主题服务端口
-        //
-        // 【核心数据结构】
-        //
-        //   _topics      : topic_name → Topic（该主题有哪些 Subscriber）
-        //   _subscribers : BaseConnection → Subscriber（该连接订阅了哪些 topic）
-        //
-        //   Topic      —— 一个主题 + 其订阅者集合
-        //   Subscriber —— 一个客户端连接 + 其订阅的主题名集合
-        //   双向关联：订阅时 topic.appendSubscriber + subscriber.appendTopic
-        //
-        // 【test3 典型流程】
-        //
-        //   1. publish_client → create("hello")     TOPIC_CREATE
-        //   2. subscribe_client → create + subscribe TOPIC_SUBSCRIBE
-        //   3. publish_client → publish("hello", msg) TOPIC_PUBLISH → 广播给所有 Subscriber
-        //   4. subscribe_client 收到服务端 push 的 TopicRequest（optype=PUBLISH）
-        //
-        // 【Dispatcher 注册】（TopicServer）
-        //   registerHandler<TopicRequest>(REQ_TOPIC, TopicManager::onTopicRequest)
-        //
-        // 【复盘注意】当前实现存在几处逻辑问题，阅读时需对照代码：
-        //   · topicCreate 未向 _topics 插入主题，且自行 send 后 onTopicRequest 还会再 topicResponse
-        //   · topicPulish 找到主题后未调用 pushMessage 广播（函数名拼写为 Pulish）
-        //   · topicRemove 主题不存在时静默 return，外层仍会发成功响应
-        // =========================================================================
+
 namespace rpc
 {
     namespace server
     {
+        // TopicManager —— 主题服务核心管理器
+        // 实现发布订阅模型：主题创建/删除、订阅/取消订阅、消息广播推送
+        // 维护两张双向映射表：
+        //   _topics       : 主题名 → Topic对象（管理该主题所有订阅者）
+        //   _subscribers  : 连接对象 → Subscriber对象（记录该客户端订阅的全部主题）
+        // 收到 REQ_TOPIC 消息后根据 optype 分发处理，连接断开自动清理订阅关系
         class TopicManager
         {
         public:
             using ptr = std::shared_ptr<TopicManager>;
             TopicManager() {}
 
-            // Dispatcher 回调入口：按 TopicOptype 分发到各处理函数
+            // 主题消息统一分发入口，由Dispatcher注册为REQ_TOPIC类型回调
+            // :conn 发起操作的客户端连接  :msg 解析完成的主题请求报文
             void onTopicRequest(const BaseConnection::ptr &conn, const TopicRequest::ptr &msg)
             {
                 TopicOptype topic_optype = msg->optype();
@@ -69,17 +44,20 @@ namespace rpc
                     ret = topicPulish(conn, msg);
                     break;
                 default:
+                    // 未知操作类型，返回操作非法错误响应
                     return errorResponse(conn, msg, RCode::RCODE_INVALID_OPTYPE);
                 }
+                // 订阅/发布时主题不存在，返回找不到主题错误
                 if (!ret)
                 {
                     return errorResponse(conn, msg, RCode::RCODE_NOT_FOUND_TOPIC);
                 }
+                // 所有合法操作执行完毕，返回成功应答
                 return topicResponse(conn, msg);
             }
 
-            
-            // TopicServer 连接断开回调：清理订阅者关联（发布者断连无需处理）
+            // 客户端连接断开回调，清理该连接所有订阅关系   :conn 断开的客户端连接
+            // 发布者断连无需额外处理，订阅者断连需要从所有对应主题移除自身
             void onShutdown(const BaseConnection::ptr &conn)
             {
                 std::vector<Topic::ptr> topics;
@@ -92,6 +70,7 @@ namespace rpc
                         return;
                     }
                     subscriber = it->second;
+                    // 收集该订阅者所有订阅过的主题
                     for (auto &topic_name : subscriber->topics)
                     {
                         auto topic_it = _topics.find(topic_name);
@@ -99,8 +78,10 @@ namespace rpc
                             continue;
                         topics.push_back(topic_it->second);
                     }
+                    // 全局订阅映射表移除该连接
                     _subscribers.erase(it);
                 }
+                // 逐个从主题内部订阅列表移除当前订阅者
                 for (auto &topic : topics)
                 {
                     topic->removeSubscriber(subscriber);
@@ -108,6 +89,8 @@ namespace rpc
             }
 
         private:
+            // 构造并发送主题操作错误响应
+            // :conn 客户端连接  msg 原始主题请求报文（复用rid）  rcode 错误状态码
             void errorResponse(const BaseConnection::ptr &conn, const TopicRequest::ptr &msg, RCode rcode)
             {
                 auto msg_rsp = MessageFactory::create<TopicResponse>();
@@ -117,7 +100,8 @@ namespace rpc
                 conn->send(msg_rsp);
             }
 
-            // 操作成功时的统一响应（仅 rcode=OK）
+            // 主题操作成功统一应答，返回RCODE_OK
+            // :conn 客户端连接  msg 原始主题请求报文（复用rid）
             void topicResponse(const BaseConnection::ptr &conn, const TopicRequest::ptr &msg)
             {
                 auto msg_rsp = MessageFactory::create<TopicResponse>();
@@ -126,8 +110,9 @@ namespace rpc
                 msg_rsp->setRCode(RCode::RCODE_OK);
                 conn->send(msg_rsp);
             }
-            
-            // TOPIC_CREATE：在 _topics 中创建 Topic 对象
+
+            // TOPIC_CREATE：创建全新主题对象存入全局主题表
+            // :conn 客户端连接  msg 主题创建请求报文
             void topicCreate(const BaseConnection::ptr &conn, const TopicRequest::ptr &msg)
             {
                 std::unique_lock<std::mutex> lock(_mutex);
@@ -136,7 +121,8 @@ namespace rpc
                 _topics.insert(std::make_pair(topic_name, topic));
             }
 
-            // TOPIC_REMOVE：删除主题，并从各 Subscriber 中移除该主题名
+            // TOPIC_REMOVE：删除指定主题，同步清理所有订阅该主题的记录
+            // :conn 客户端连接   msg 主题删除请求报文
             void topicRemove(const BaseConnection::ptr &conn, const TopicRequest::ptr &msg)
             {
                 std::string topic_name = msg->topicKey();
@@ -148,16 +134,19 @@ namespace rpc
                     {
                         return;
                     }
+                    // 先取出全部订阅者，再删除主题
                     subscribers = it->second->subscribers;
                     _topics.erase(it);
                 }
+                // 通知每个订阅者，从自身订阅列表移除该已删除主题
                 for (auto &subscriber : subscribers)
                 {
                     subscriber->removeTopic(topic_name);
                 }
             }
 
-            // TOPIC_SUBSCRIBE：主题必须已存在；按连接查找或创建 Subscriber，建立双向关联
+            // TOPIC_SUBSCRIBE：客户端订阅指定主题，建立双向绑定关系
+            // :conn 客户端连接   msg 订阅请求报文
             bool topicSubscribe(const BaseConnection::ptr &conn, const TopicRequest::ptr &msg)
             {
                 Topic::ptr topic;
@@ -170,6 +159,7 @@ namespace rpc
                         return false;
                     }
                     topic = topic_it->second;
+                    // 查找或新建当前连接对应的订阅者对象
                     auto sub_it = _subscribers.find(conn);
                     if (sub_it != _subscribers.end())
                     {
@@ -181,12 +171,14 @@ namespace rpc
                         _subscribers.insert(std::make_pair(conn, subscriber));
                     }
                 }
+                // 双向绑定：主题添加订阅者，订阅者记录订阅主题
                 topic->appendSubscriber(subscriber);
                 subscriber->appendTopic(msg->topicKey());
                 return true;
             }
 
-            // TOPIC_CANCEL：从主题和订阅者双方移除关联（主题/订阅者不存在时静默跳过）
+            // TOPIC_CANCEL：取消主题订阅，解除订阅者与主题双向关联
+            // :conn 客户端连接  msg 取消订阅请求报文
             void topicCancel(const BaseConnection::ptr &conn, const TopicRequest::ptr &msg)
             {
                 Topic::ptr topic;
@@ -210,7 +202,8 @@ namespace rpc
                     topic->removeSubscriber(subscriber);
             }
 
-            // TOPIC_PUBLISH：向所有 Subscriber 推送消息（调用 pushMessage）
+            // TOPIC_PUBLISH：向指定主题所有订阅者广播消息
+            // :conn 发布消息的客户端连接  :msg 发布消息请求报文
             bool topicPulish(const BaseConnection::ptr &conn, const TopicRequest::ptr &msg)
             {
                 Topic::ptr topic;
@@ -228,23 +221,24 @@ namespace rpc
             }
 
         private:
-            // 订阅者：一个连接 + 其订阅的主题名集合
+            // 订阅者结构体：绑定一条客户端连接，记录该连接订阅的所有主题
             struct Subscriber
             {
                 using ptr = std::shared_ptr<Subscriber>;
-                std::mutex _mutex;
-                BaseConnection::ptr conn;
-                std::unordered_set<std::string> topics;
+                std::mutex _mutex;                      // 成员topics读写互斥锁
+                BaseConnection::ptr conn;               // 对应客户端网络连接
+                std::unordered_set<std::string> topics; // 当前已订阅主题集合
 
                 Subscriber(const BaseConnection::ptr &c) : conn(c) {}
 
+                // 线程安全新增一个订阅主题
                 void appendTopic(const std::string &topic_name)
                 {
                     std::unique_lock<std::mutex> lock(_mutex);
                     topics.insert(topic_name);
                 }
 
-                
+                // 线程安全移除一个订阅主题
                 void removeTopic(const std::string &topic_name)
                 {
                     std::unique_lock<std::mutex> lock(_mutex);
@@ -252,29 +246,33 @@ namespace rpc
                 }
             };
 
-            // 主题：主题名 + 订阅者集合； pushMessage 向所有订阅者 conn 发送同一条消息
+            // 主题结构体：绑定主题名称，维护该主题全部订阅者集合
+            // 支持新增/移除订阅者、向所有订阅者批量推送消息
             struct Topic
             {
                 using ptr = std::shared_ptr<Topic>;
-                std::mutex _mutex;
-                std::string topic_name;
-                std::unordered_set<Subscriber::ptr> subscribers;
+                std::mutex _mutex;                               // 订阅集合读写锁
+                std::string topic_name;                          // 主题名称
+                std::unordered_set<Subscriber::ptr> subscribers; // 当前该主题所有订阅者
 
                 Topic(const std::string &name) : topic_name(name) {}
 
+                // 线程安全添加订阅者
                 void appendSubscriber(const Subscriber::ptr &subscriber)
                 {
                     std::unique_lock<std::mutex> lock(_mutex);
                     subscribers.insert(subscriber);
                 }
 
+                // 线程安全移除订阅者
                 void removeSubscriber(const Subscriber::ptr &subscriber)
                 {
                     std::unique_lock<std::mutex> lock(_mutex);
                     subscribers.erase(subscriber);
                 }
 
-                // 广播：将发布消息（TopicRequest）推送给每个订阅者的连接
+                // 遍历所有订阅者，群发推送消息
+                // : msg 待推送的TopicRequest报文
                 void pushMessage(const BaseMessage::ptr &msg)
                 {
                     std::unique_lock<std::mutex> lock(_mutex);
@@ -286,9 +284,9 @@ namespace rpc
             };
 
         private:
-            std::mutex _mutex;
-            std::unordered_map<std::string, Topic::ptr> _topics;
-            std::unordered_map<BaseConnection::ptr, Subscriber::ptr> _subscribers;
+            std::mutex _mutex;                                                     // 顶层全局容器读写互斥锁
+            std::unordered_map<std::string, Topic::ptr> _topics;                   // 主题名 → 主题对象映射
+            std::unordered_map<BaseConnection::ptr, Subscriber::ptr> _subscribers; // 连接 → 订阅者对象映射
         };
     }
 }
