@@ -3,16 +3,6 @@
 #include "fields.hpp"
 #include "abstract.hpp"
 
-//   BaseMessage（abstract.hpp）
-//       └── JsonMessage          ← 统一 JSON 序列化/反序列化，持有 _body
-//               ├── JsonRequest  ← 请求消息标记类（无额外字段）
-//               │       ├── RpcRequest
-//               │       ├── TopicRequest
-//               │       └── ServiceRequest
-//               └── JsonResponse ← 响应公共父类（含 rcode 字段与校验）
-//                       ├── RpcResponse
-//                       ├── TopicResponse
-//                       └── ServiceResponse
 namespace rpc
 {
 
