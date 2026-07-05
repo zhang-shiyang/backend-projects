@@ -86,7 +86,7 @@ namespace rpc
                 return false;
             }
             int32_t total_len = buf->peekInt32();
-            DLOG("total_len:%d", total_len);
+            // DLOG("total_len:%d", total_len);
             // 可读总字节 < 长度头 + 消息负载总长度，数据不完整
             if (buf->readableSize() < (total_len + lenFieldsLength))
             {
@@ -136,7 +136,7 @@ namespace rpc
             // 计算负载总长度（不包含最前面4字节总长度字段）
             int32_t h_total_len = mtypeFieldsLength + idlenFieldsLength + id.size() + body.size();
             int32_t n_total_len = htonl(h_total_len);
-            DLOG("h_total_len:%d", h_total_len);
+            // DLOG("h_total_len:%d", h_total_len);
 
             std::string result;
             result.reserve(h_total_len); // 预分配内存，避免多次扩容拷贝
@@ -291,10 +291,10 @@ namespace rpc
                         ELOG("缓冲区中数据过大！");
                         return;
                     }
-                    DLOG("数据量不足！");
+                    // DLOG("数据量不足！");
                     break;
                 }
-                DLOG("缓冲区中数据可处理！");
+                // DLOG("缓冲区中数据可处理！");
                 BaseMessage::ptr msg;
                 bool ret = _protocol->onMessage(base_buf, msg);
                 // 报文格式非法，断开恶意连接
@@ -304,7 +304,7 @@ namespace rpc
                     ELOG("缓冲区中数据错误！");
                     return;
                 }
-                DLOG("消息反序列化成功！");
+                // DLOG("消息反序列化成功！");
                 // 查找对应封装连接对象，向上分发消息回调
                 BaseConnection::ptr base_conn;
                 {
@@ -317,7 +317,7 @@ namespace rpc
                     }
                     base_conn = it->second;
                 }
-                DLOG("调用回调函数进行消息处理！");
+                // DLOG("调用回调函数进行消息处理！");
                 if (_cb_message)
                     _cb_message(base_conn, msg);
             }
@@ -434,10 +434,10 @@ namespace rpc
                         ELOG("缓冲区中数据过大！");
                         return;
                     }
-                    DLOG("数据量不足！");
+                    // DLOG("数据量不足！");
                     break;
                 }
-                DLOG("缓冲区中数据可处理！");
+                // DLOG("缓冲区中数据可处理！");
                 BaseMessage::ptr msg;
                 bool ret = _protocol->onMessage(base_buf, msg);
                 // 报文解析格式错误，关闭异常连接
@@ -447,7 +447,7 @@ namespace rpc
                     ELOG("缓冲区中数据错误！");
                     return;
                 }
-                DLOG("缓冲区中数据解析完毕，调用回调函数进行处理！");
+                // DLOG("缓冲区中数据解析完毕，调用回调函数进行处理！");
                 // 分发解析完成的消息到上层注册回调
                 if (_cb_message)
                     _cb_message(_conn, msg);
