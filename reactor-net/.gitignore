@@ -1,0 +1,14 @@
+# Makefile 产物
+main
+client
+client1
+client2
+client3
+client4
+client5
+client6
+server
+tcp_srv
+*.o
+*.out
+*.exe
