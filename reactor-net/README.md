@@ -37,7 +37,6 @@ EchoServer / HttpServer
 | `source/http/` | HTTP 服务器：请求解析、正则路由、静态文件，端口 8085 |
 | `source/http/wwwroot/` | 静态资源根目录 |
 | `test/client1.cpp`–`client6.cpp` | 对着 HTTP 服务器的手工测试 |
-| `image/` | 模块关系图 |
 
 ## 编译和运行
 
