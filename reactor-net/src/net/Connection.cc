@@ -1,0 +1,230 @@
+#include "reactor/net/Connection.h"
+
+#include <cassert>
+#include <utility>
+
+#include "reactor/base/Log.h"
+#include "reactor/net/EventLoop.h"
+
+namespace reactor {
+
+Connection::Connection(EventLoop *loop, uint64_t conn_id, int sockfd)
+    : _conn_id(conn_id),
+      _sockfd(sockfd),
+      _enable_inactive_release(false),
+      _loop(loop),
+      _status(CONNECTING),
+      _socket(_sockfd),
+      _channel(loop, _sockfd) {
+    _channel.SetCloseCallback(std::bind(&Connection::HandleClose, this));
+    _channel.SetEventCallback(std::bind(&Connection::HandleEvent, this));
+    _channel.SetReadCallback(std::bind(&Connection::HandleRead, this));
+    _channel.SetWriteCallback(std::bind(&Connection::HandleWrite, this));
+    _channel.SetErrorCallback(std::bind(&Connection::HandleError, this));
+}
+
+Connection::~Connection() { REACTOR_DBG_LOG("RELEASE CONNECTION:%p", this); }
+
+int Connection::Fd() const { return _sockfd; }
+
+uint64_t Connection::Id() const { return _conn_id; }
+
+bool Connection::Connected() const { return (_status.load(std::memory_order_acquire) == CONNECTED); }
+
+void Connection::SetContext(const Any &context) { _context = context; }
+
+Any *Connection::GetContext() { return &_context; }
+
+void Connection::SetConnectedCallback(const ConnectedCallback &cb) { _connected_callback = cb; }
+
+void Connection::SetMessageCallback(const MessageCallback &cb) { _message_callback = cb; }
+
+void Connection::SetClosedCallback(const ClosedCallback &cb) { _closed_callback = cb; }
+
+void Connection::SetAnyEventCallback(const AnyEventCallback &cb) { _event_callback = cb; }
+
+void Connection::SetSrvClosedCallback(const ClosedCallback &cb) { _server_closed_callback = cb; }
+
+void Connection::HandleRead() {
+    ConnectionPtr guard = shared_from_this();
+    char buf[65536];
+    ssize_t ret = _socket.NonBlockRecv(buf, 65535);
+    if (ret < 0) {
+        ShutdownInLoop();
+        return;
+    }
+    if (ret > 0) {
+        _in_buffer.WriteAndPush(buf, static_cast<uint64_t>(ret));
+    }
+    if (_in_buffer.ReadableSize() > 0 && _message_callback) {
+        _message_callback(guard, &_in_buffer);
+    }
+}
+
+void Connection::HandleWrite() {
+    ConnectionPtr guard = shared_from_this();
+    ssize_t ret = _socket.NonBlockSend(_out_buffer.ReadPosition(), _out_buffer.ReadableSize());
+    if (ret < 0) {
+        if (_in_buffer.ReadableSize() > 0 && _message_callback) {
+            _message_callback(guard, &_in_buffer);
+        }
+        Release();
+        return;
+    }
+    if (ret > 0) {
+        _out_buffer.MoveReadOffset(static_cast<uint64_t>(ret));
+    }
+    if (_out_buffer.ReadableSize() == 0) {
+        _channel.DisableWrite();
+        if (_status.load(std::memory_order_acquire) == DISCONNECTING) {
+            Release();
+            return;
+        }
+    }
+}
+
+void Connection::HandleClose() {
+    ConnectionPtr guard = shared_from_this();
+    if (_in_buffer.ReadableSize() > 0 && _message_callback) {
+        _message_callback(guard, &_in_buffer);
+    }
+    Release();
+}
+
+void Connection::HandleError() { HandleClose(); }
+
+void Connection::HandleEvent() {
+    if (_status.load(std::memory_order_acquire) == DISCONNECTED) {
+        return;
+    }
+    ConnectionPtr guard = shared_from_this();
+    if (_enable_inactive_release) {
+        _loop->TimerRefresh(_conn_id);
+    }
+    if (_event_callback) {
+        _event_callback(guard);
+    }
+}
+
+void Connection::EstablishedInLoop() {
+    assert(_status.load(std::memory_order_acquire) == CONNECTING);
+    _status.store(CONNECTED, std::memory_order_release);
+    _channel.EnableRead();
+    if (_connected_callback) _connected_callback(shared_from_this());
+}
+
+void Connection::ReleaseInLoop() {
+    // 幂等保护：防止 HandleError / HandleClose / 定时器并发重复释放
+    if (_status.load(std::memory_order_acquire) == DISCONNECTED) {
+        return;
+    }
+    ConnectionPtr guard = shared_from_this();
+    _status.store(DISCONNECTED, std::memory_order_release);
+    _channel.Remove();
+    _socket.Close();
+    if (_loop->HasTimer(_conn_id)) CancelInactiveReleaseInLoop();
+    if (_closed_callback) _closed_callback(guard);
+    if (_server_closed_callback) _server_closed_callback(guard);
+}
+
+void Connection::SendInLoop(Buffer &buf) {
+    if (_status.load(std::memory_order_acquire) == DISCONNECTED) return;
+    _out_buffer.WriteBufferAndPush(buf);
+    if (!_channel.Writable()) {
+        _channel.EnableWrite();
+    }
+}
+
+void Connection::ShutdownInLoop() {
+    if (_status.load(std::memory_order_acquire) == DISCONNECTED) return;
+    _status.store(DISCONNECTING, std::memory_order_release);
+    if (_in_buffer.ReadableSize() > 0) {
+        if (_message_callback) _message_callback(shared_from_this(), &_in_buffer);
+    }
+    if (_out_buffer.ReadableSize() > 0) {
+        if (!_channel.Writable()) {
+            _channel.EnableWrite();
+        }
+    }
+    if (_out_buffer.ReadableSize() == 0) {
+        Release();
+    }
+}
+
+void Connection::EnableInactiveReleaseInLoop(int sec) {
+    if (_status.load(std::memory_order_acquire) == DISCONNECTED) return;
+    _enable_inactive_release = true;
+    if (_loop->HasTimer(_conn_id)) {
+        _loop->TimerRefresh(_conn_id);
+        return;
+    }
+    // 定时器回调使用 weak_ptr，避免与 TimerWheel 产生循环引用或悬空 this
+    std::weak_ptr<Connection> weak_self = shared_from_this();
+    _loop->TimerAdd(_conn_id, static_cast<uint32_t>(sec), [weak_self]() {
+        if (auto self = weak_self.lock()) {
+            self->Release();
+        }
+    });
+}
+
+void Connection::CancelInactiveReleaseInLoop() {
+    _enable_inactive_release = false;
+    if (_loop->HasTimer(_conn_id)) {
+        _loop->TimerCancel(_conn_id);
+    }
+}
+
+void Connection::UpgradeInLoop(const Any &context, const ConnectedCallback &conn,
+                               const MessageCallback &msg, const ClosedCallback &closed,
+                               const AnyEventCallback &event) {
+    _context = context;
+    _connected_callback = conn;
+    _message_callback = msg;
+    _closed_callback = closed;
+    _event_callback = event;
+}
+
+void Connection::Established() {
+    ConnectionPtr self = shared_from_this();
+    _loop->RunInLoop([self]() { self->EstablishedInLoop(); });
+}
+
+void Connection::Send(const char *data, size_t len) {
+    Buffer buf;
+    buf.WriteAndPush(data, len);
+    ConnectionPtr self = shared_from_this();
+    _loop->RunInLoop([self, buf]() mutable { self->SendInLoop(buf); });
+}
+
+void Connection::Shutdown() {
+    ConnectionPtr self = shared_from_this();
+    _loop->RunInLoop([self]() { self->ShutdownInLoop(); });
+}
+
+void Connection::Release() {
+    ConnectionPtr self = shared_from_this();
+    _loop->QueueInLoop([self]() { self->ReleaseInLoop(); });
+}
+
+void Connection::EnableInactiveRelease(int sec) {
+    ConnectionPtr self = shared_from_this();
+    _loop->RunInLoop([self, sec]() { self->EnableInactiveReleaseInLoop(sec); });
+}
+
+void Connection::CancelInactiveRelease() {
+    ConnectionPtr self = shared_from_this();
+    _loop->RunInLoop([self]() { self->CancelInactiveReleaseInLoop(); });
+}
+
+void Connection::Upgrade(const Any &context, const ConnectedCallback &conn,
+                         const MessageCallback &msg, const ClosedCallback &closed,
+                         const AnyEventCallback &event) {
+    _loop->AssertInLoop();
+    ConnectionPtr self = shared_from_this();
+    _loop->RunInLoop(
+        [self, context, conn, msg, closed, event]() {
+            self->UpgradeInLoop(context, conn, msg, closed, event);
+        });
+}
+
+}  // namespace reactor

@@ -1,12 +1,14 @@
+#include <algorithm>
 #include <iostream>
 #include <fstream>
+#include <sstream>
 #include <string>
 #include <vector>
 #include <regex>
 #include <sys/stat.h>
-#include "../server.hpp"
+#include "reactor/net/Server.h"
 
-#define DEFALT_TIMEOUT 10
+#define DEFAULT_TIMEOUT 10
 
 std::unordered_map<int, std::string> _statu_msg = {
     {100,  "Continue"},
@@ -199,7 +201,7 @@ class Util {
             }
             ofs.write(buf.c_str(), buf.size());
             if (ofs.good() == false) {
-                ERR_LOG("WRITE %s FILE FAILED!", filename.c_str());
+                REACTOR_ERR_LOG("WRITE %s FILE FAILED!", filename.c_str());
                 ofs.close();    
                 return false;
             }
@@ -261,13 +263,13 @@ class Util {
             return res;
         }
         //响应状态码的描述信息获取
-        static std::string StatuDesc(int statu) {
+        static std::string StatusDesc(int status) {
             
-            auto it = _statu_msg.find(statu);
+            auto it = _statu_msg.find(status);
             if (it != _statu_msg.end()) {
                 return it->second;
             }
-            return "Unknow";
+            return "Unknown";
         }
         //根据文件后缀名获取文件mime
         static std::string ExtMime(const std::string &filename) {
@@ -335,7 +337,7 @@ class HttpRequest {
         std::unordered_map<std::string, std::string> _params;   //查询字符串
     public:
         HttpRequest():_version("HTTP/1.1") {}
-        void ReSet() {
+        void Reset() {
             _method.clear();
             _path.clear();
             _version = "HTTP/1.1";
@@ -415,7 +417,7 @@ class HttpResponse {
     public:
         HttpResponse():_redirect_flag(false), _statu(200) {}
         HttpResponse(int statu):_redirect_flag(false), _statu(statu) {} 
-        void ReSet() {
+        void Reset() {
             _statu = 200;
             _redirect_flag = false;
             _body.clear();
@@ -467,13 +469,13 @@ typedef enum {
     RECV_HTTP_HEAD,
     RECV_HTTP_BODY,
     RECV_HTTP_OVER
-}HttpRecvStatu;
+}HttpRecvStatus;
 
 #define MAX_LINE 8192
 class HttpContext {
     private:
         int _resp_statu; //响应状态码
-        HttpRecvStatu _recv_statu; //当前接收及解析的阶段状态
+        HttpRecvStatus _recv_statu; //当前接收及解析的阶段状态
         HttpRequest _request;  //已经解析得到的请求信息
     private:
         bool ParseHttpLine(const std::string &line) {
@@ -516,14 +518,14 @@ class HttpContext {
             }
             return true;
         }
-        bool RecvHttpLine(Buffer *buf) {
+        bool RecvHttpLine(reactor::Buffer *buf) {
             if (_recv_statu != RECV_HTTP_LINE) return false;
             //1. 获取一行数据，带有末尾的换行 
             std::string line = buf->GetLineAndPop();
             //2. 需要考虑的一些要素：缓冲区中的数据不足一行， 获取的一行数据超大
             if (line.size() == 0) {
                 //缓冲区中的数据不足一行，则需要判断缓冲区的可读数据长度，如果很长了都不足一行，这是有问题的
-                if (buf->ReadAbleSize() > MAX_LINE) {
+                if (buf->ReadableSize() > MAX_LINE) {
                     _recv_statu = RECV_HTTP_ERROR;
                     _resp_statu = 414;//URI TOO LONG
                     return false;
@@ -544,7 +546,7 @@ class HttpContext {
             _recv_statu = RECV_HTTP_HEAD;
             return true;
         }
-        bool RecvHttpHead(Buffer *buf) {
+        bool RecvHttpHead(reactor::Buffer *buf) {
             if (_recv_statu != RECV_HTTP_HEAD) return false;
             //一行一行取出数据，直到遇到空行为止， 头部的格式 key: val\r\nkey: val\r\n....
             while(1){
@@ -552,7 +554,7 @@ class HttpContext {
                 //2. 需要考虑的一些要素：缓冲区中的数据不足一行， 获取的一行数据超大
                 if (line.size() == 0) {
                     //缓冲区中的数据不足一行，则需要判断缓冲区的可读数据长度，如果很长了都不足一行，这是有问题的
-                    if (buf->ReadAbleSize() > MAX_LINE) {
+                    if (buf->ReadableSize() > MAX_LINE) {
                         _recv_statu = RECV_HTTP_ERROR;
                         _resp_statu = 414;//URI TOO LONG
                         return false;
@@ -592,7 +594,7 @@ class HttpContext {
             _request.SetHeader(key, val);
             return true;
         }
-        bool RecvHttpBody(Buffer *buf) {
+        bool RecvHttpBody(reactor::Buffer *buf) {
             if (_recv_statu != RECV_HTTP_BODY) return false;
             //1. 获取正文长度
             size_t content_length = _request.ContentLength();
@@ -605,29 +607,29 @@ class HttpContext {
             size_t real_len = content_length - _request._body.size();//实际还需要接收的正文长度
             //3. 接收正文放到body中，但是也要考虑当前缓冲区中的数据，是否是全部的正文
             //  3.1 缓冲区中数据，包含了当前请求的所有正文，则取出所需的数据
-            if (buf->ReadAbleSize() >= real_len) {
+            if (buf->ReadableSize() >= real_len) {
                 _request._body.append(buf->ReadPosition(), real_len);
                 buf->MoveReadOffset(real_len);
                 _recv_statu = RECV_HTTP_OVER;
                 return true;
             }
             //  3.2 缓冲区中数据，无法满足当前正文的需要，数据不足，取出数据，然后等待新数据到来
-            _request._body.append(buf->ReadPosition(), buf->ReadAbleSize());
-            buf->MoveReadOffset(buf->ReadAbleSize());
+            _request._body.append(buf->ReadPosition(), buf->ReadableSize());
+            buf->MoveReadOffset(buf->ReadableSize());
             return true;
         }
     public:
         HttpContext():_resp_statu(200), _recv_statu(RECV_HTTP_LINE) {}
-        void ReSet() {
+        void Reset() {
             _resp_statu = 200;
             _recv_statu = RECV_HTTP_LINE;
-            _request.ReSet();
+            _request.Reset();
         }
-        int RespStatu() { return _resp_statu; }
-        HttpRecvStatu RecvStatu() { return _recv_statu; }
+        int RespStatus() { return _resp_statu; }
+        HttpRecvStatus RecvStatus() { return _recv_statu; }
         HttpRequest &Request() { return _request; }
         //接收并解析HTTP请求
-        void RecvHttpRequest(Buffer *buf) {
+        void RecvHttpRequest(reactor::Buffer *buf) {
             //不同的状态，做不同的事情，但是这里不要break， 因为处理完请求行后，应该立即处理头部，而不是退出等新数据
             switch(_recv_statu) {
                 case RECV_HTTP_LINE: RecvHttpLine(buf);
@@ -648,7 +650,7 @@ class HttpServer {
         Handlers _put_route;
         Handlers _delete_route;
         std::string _basedir; //静态资源根目录
-        TcpServer _server;
+        reactor::TcpServer _server;
     private:
         void ErrorHandler(const HttpRequest &req, HttpResponse *rsp) {
             //1. 组织一个错误展示页面
@@ -661,7 +663,7 @@ class HttpServer {
             body += "<h1>";
             body += std::to_string(rsp->_statu);
             body += " ";
-            body += Util::StatuDesc(rsp->_statu);
+            body += Util::StatusDesc(rsp->_statu);
             body += "</h1>";
             body += "</body>";
             body += "</html>";
@@ -669,7 +671,7 @@ class HttpServer {
             rsp->SetContent(body, "text/html");
         }
         //将HttpResponse中的要素按照http协议格式进行组织，发送
-        void WriteReponse(const PtrConnection &conn, const HttpRequest &req, HttpResponse &rsp) {
+        void WriteResponse(const reactor::ConnectionPtr &conn, const HttpRequest &req, HttpResponse &rsp) {
             //1. 先完善头部字段
             if (req.Close() == true) {
                 rsp.SetHeader("Connection", "close");
@@ -687,7 +689,7 @@ class HttpServer {
             }
             //2. 将rsp中的要素，按照http协议格式进行组织
             std::stringstream rsp_str;
-            rsp_str << req._version << " " << std::to_string(rsp._statu) << " " << Util::StatuDesc(rsp._statu) << "\r\n";
+            rsp_str << req._version << " " << std::to_string(rsp._statu) << " " << Util::StatusDesc(rsp._statu) << "\r\n";
             for (auto &head : rsp._headers) {
                 rsp_str << head.first << ": " << head.second << "\r\n";
             }
@@ -775,13 +777,13 @@ class HttpServer {
             return ;
         }
         //设置上下文
-        void OnConnected(const PtrConnection &conn) {
+        void OnConnected(const reactor::ConnectionPtr &conn) {
             conn->SetContext(HttpContext());
-            DBG_LOG("NEW CONNECTION %p", conn.get());
+            REACTOR_DBG_LOG("NEW CONNECTION %p", conn.get());
         }
         //缓冲区数据解析+处理
-        void OnMessage(const PtrConnection &conn, Buffer *buffer) {
-            while(buffer->ReadAbleSize() > 0){
+        void OnMessage(const reactor::ConnectionPtr &conn, reactor::Buffer *buffer) {
+            while(buffer->ReadableSize() > 0){
                 //1. 获取上下文
                 HttpContext *context = conn->GetContext()->get<HttpContext>();
                 //2. 通过上下文对缓冲区数据进行解析，得到HttpRequest对象
@@ -789,33 +791,33 @@ class HttpServer {
                 //  2. 如果解析正常，且请求已经获取完毕，才开始去进行处理
                 context->RecvHttpRequest(buffer);
                 HttpRequest &req = context->Request();
-                HttpResponse rsp(context->RespStatu());
-                if (context->RespStatu() >= 400) {
+                HttpResponse rsp(context->RespStatus());
+                if (context->RespStatus() >= 400) {
                     //进行错误响应，关闭连接
                     ErrorHandler(req, &rsp);//填充一个错误显示页面数据到rsp中
-                    WriteReponse(conn, req, rsp);//组织响应发送给客户端
-                    context->ReSet();
-                    buffer->MoveReadOffset(buffer->ReadAbleSize());//出错了就把缓冲区数据清空
+                    WriteResponse(conn, req, rsp);//组织响应发送给客户端
+                    context->Reset();
+                    buffer->MoveReadOffset(buffer->ReadableSize());//出错了就把缓冲区数据清空
                     conn->Shutdown();//关闭连接
                     return;
                 }
-                if (context->RecvStatu() != RECV_HTTP_OVER) {
+                if (context->RecvStatus() != RECV_HTTP_OVER) {
                     //当前请求还没有接收完整,则退出，等新数据到来再重新继续处理
                     return;
                 }
                 //3. 请求路由 + 业务处理
                 Route(req, &rsp);
                 //4. 对HttpResponse进行组织发送
-                WriteReponse(conn, req, rsp);
+                WriteResponse(conn, req, rsp);
                 //5. 重置上下文
-                context->ReSet();
+                context->Reset();
                 //6. 根据长短连接判断是否关闭连接或者继续处理
                 if (rsp.Close() == true) conn->Shutdown();//短链接则直接关闭
             }
             return;
         }
     public:
-        HttpServer(int port, int timeout = DEFALT_TIMEOUT):_server(port) {
+        HttpServer(int port, int timeout = DEFAULT_TIMEOUT):_server(port) {
             _server.EnableInactiveRelease(timeout);
             _server.SetConnectedCallback(std::bind(&HttpServer::OnConnected, this, std::placeholders::_1));
             _server.SetMessageCallback(std::bind(&HttpServer::OnMessage, this, std::placeholders::_1, std::placeholders::_2));

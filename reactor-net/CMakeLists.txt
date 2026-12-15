@@ -1,0 +1,48 @@
+cmake_minimum_required(VERSION 3.10)
+project(reactor_net LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 11)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+add_compile_options(-Wall -Wextra)
+
+find_package(Threads REQUIRED)
+
+# 核心 Reactor 网络库
+add_library(reactor_net STATIC
+    src/base/Buffer.cc
+    src/net/Socket.cc
+    src/net/Channel.cc
+    src/net/Poller.cc
+    src/net/TimerWheel.cc
+    src/net/EventLoop.cc
+    src/net/LoopThread.cc
+    src/net/LoopThreadPool.cc
+    src/net/Connection.cc
+    src/net/Acceptor.cc
+    src/net/TcpServer.cc
+)
+target_include_directories(reactor_net PUBLIC
+    ${CMAKE_CURRENT_SOURCE_DIR}/include
+)
+target_link_libraries(reactor_net PUBLIC Threads::Threads)
+
+# 示例服务
+option(REACTOR_BUILD_EXAMPLES "Build example servers" ON)
+if(REACTOR_BUILD_EXAMPLES)
+    add_executable(echo_server examples/echo/main.cc)
+    target_link_libraries(echo_server PRIVATE reactor_net)
+
+    add_executable(http_server examples/http/main.cc)
+    target_link_libraries(http_server PRIVATE reactor_net)
+endif()
+
+# 手工测试客户端
+option(REACTOR_BUILD_TESTS "Build manual test clients" ON)
+if(REACTOR_BUILD_TESTS)
+    foreach(idx RANGE 1 6)
+        add_executable(client${idx} test/client${idx}.cpp)
+        target_link_libraries(client${idx} PRIVATE reactor_net)
+    endforeach()
+endif()

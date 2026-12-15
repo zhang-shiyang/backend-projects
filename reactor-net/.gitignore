@@ -1,4 +1,5 @@
-# Makefile 产物
+# 构建产物
+build/
 main
 client
 client1

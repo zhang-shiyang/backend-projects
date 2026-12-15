@@ -4,11 +4,16 @@
     2. 连着给服务器发送了多次 小的请求，  服务器会将后边的请求当作前边请求的正文进行处理，而后便处理的时候有可能就会因为处理错误而关闭连接
 */
 
-#include "../source/server.hpp"
+#include <cassert>
+#include <string>
+#include <unistd.h>
+
+#include "reactor/base/Log.h"
+#include "reactor/net/Socket.h"
 
 int main()
 {
-    Socket cli_sock;
+    reactor::Socket cli_sock;
     cli_sock.CreateClient(8085, "127.0.0.1");
     std::string req = "GET /hello HTTP/1.1\r\nConnection: keep-alive\r\nContent-Length: 100\r\n\r\nbitejiuyeke";
     while(1) {
@@ -17,7 +22,7 @@ int main()
         assert(cli_sock.Send(req.c_str(), req.size()) != -1);
         char buf[1024] = {0};
         assert(cli_sock.Recv(buf, 1023));
-        DBG_LOG("[%s]", buf);
+        REACTOR_DBG_LOG("[%s]", buf);
         sleep(3);
     }
     cli_sock.Close();
