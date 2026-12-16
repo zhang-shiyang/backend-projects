@@ -1,9 +1,12 @@
 #pragma once
 
 #include <algorithm>
+#include <atomic>
 #include <functional>
+#include <map>
 #include <memory>
 #include <mutex>
+#include <random>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -17,6 +20,107 @@ namespace rpc
 {
     namespace client
     {
+        enum class LoadBalanceStrategy
+        {
+            ROUND_ROBIN = 0,
+            RANDOM,
+            CONSISTENT_HASH
+        };
+
+        class LoadBalancer
+        {
+        public:
+            using ptr = std::shared_ptr<LoadBalancer>;
+            virtual ~LoadBalancer() = default;
+            virtual bool select(const std::vector<Address> &hosts, const std::string &key, Address &selected) = 0;
+        };
+
+        class RoundRobinLoadBalancer : public LoadBalancer
+        {
+        public:
+            bool select(const std::vector<Address> &hosts, const std::string &key, Address &selected) override
+            {
+                (void)key;
+                if (hosts.empty())
+                {
+                    return false;
+                }
+                size_t pos = _idx.fetch_add(1, std::memory_order_relaxed) % hosts.size();
+                selected = hosts[pos];
+                return true;
+            }
+
+        private:
+            std::atomic<size_t> _idx{0};
+        };
+
+        class RandomLoadBalancer : public LoadBalancer
+        {
+        public:
+            bool select(const std::vector<Address> &hosts, const std::string &key, Address &selected) override
+            {
+                (void)key;
+                if (hosts.empty())
+                {
+                    return false;
+                }
+                thread_local std::mt19937 gen(std::random_device{}());
+                std::uniform_int_distribution<size_t> dist(0, hosts.size() - 1);
+                selected = hosts[dist(gen)];
+                return true;
+            }
+        };
+
+        class ConsistentHashLoadBalancer : public LoadBalancer
+        {
+        public:
+            explicit ConsistentHashLoadBalancer(size_t virtual_nodes = 64) : _virtual_nodes(virtual_nodes) {}
+
+            bool select(const std::vector<Address> &hosts, const std::string &key, Address &selected) override
+            {
+                if (hosts.empty())
+                {
+                    return false;
+                }
+                std::map<size_t, Address> ring;
+                std::hash<std::string> hasher;
+                for (const auto &host : hosts)
+                {
+                    std::string base = host.first + ":" + std::to_string(host.second);
+                    for (size_t v = 0; v < _virtual_nodes; ++v)
+                    {
+                        size_t h = hasher(base + "#" + std::to_string(v));
+                        ring[h] = host;
+                    }
+                }
+                size_t target = hasher(key);
+                auto it = ring.lower_bound(target);
+                if (it == ring.end())
+                {
+                    it = ring.begin();
+                }
+                selected = it->second;
+                return true;
+            }
+
+        private:
+            size_t _virtual_nodes;
+        };
+
+        inline LoadBalancer::ptr createLoadBalancer(LoadBalanceStrategy strategy)
+        {
+            switch (strategy)
+            {
+            case LoadBalanceStrategy::RANDOM:
+                return std::make_shared<RandomLoadBalancer>();
+            case LoadBalanceStrategy::CONSISTENT_HASH:
+                return std::make_shared<ConsistentHashLoadBalancer>();
+            case LoadBalanceStrategy::ROUND_ROBIN:
+            default:
+                return std::make_shared<RoundRobinLoadBalancer>();
+            }
+        }
+
         class ServiceRegistrar
         {
         public:
@@ -62,8 +166,17 @@ namespace rpc
         public:
             using ptr = std::shared_ptr<HostPool>;
 
-            HostPool() : _idx(0) {}
-            explicit HostPool(const std::vector<Address> &hosts) : _idx(0), _hosts(hosts) {}
+            explicit HostPool(LoadBalanceStrategy strategy = LoadBalanceStrategy::ROUND_ROBIN)
+                : _balancer(createLoadBalancer(strategy)) {}
+
+            HostPool(const std::vector<Address> &hosts, LoadBalanceStrategy strategy = LoadBalanceStrategy::ROUND_ROBIN)
+                : _balancer(createLoadBalancer(strategy)), _hosts(hosts) {}
+
+            void setStrategy(LoadBalanceStrategy strategy)
+            {
+                std::unique_lock<std::mutex> lock(_mutex);
+                _balancer = createLoadBalancer(strategy);
+            }
 
             void appendHost(const Address &host)
             {
@@ -84,16 +197,10 @@ namespace rpc
                 }
             }
 
-            bool chooseHost(Address &host)
+            bool chooseHost(Address &host, const std::string &key = "")
             {
                 std::unique_lock<std::mutex> lock(_mutex);
-                if (_hosts.empty())
-                {
-                    return false;
-                }
-                size_t pos = _idx++ % _hosts.size();
-                host = _hosts[pos];
-                return true;
+                return _balancer->select(_hosts, key, host);
             }
 
             bool empty()
@@ -104,7 +211,7 @@ namespace rpc
 
         private:
             std::mutex _mutex;
-            size_t _idx;
+            LoadBalancer::ptr _balancer;
             std::vector<Address> _hosts;
         };
 
@@ -114,15 +221,28 @@ namespace rpc
             using ptr = std::shared_ptr<ServiceDiscovery>;
             using OfflineCallback = std::function<void(const Address &)>;
 
-            ServiceDiscovery(const CallManager::ptr &call_manager, const OfflineCallback &cb)
-                : _offline_callback(cb), _call_manager(call_manager) {}
+            ServiceDiscovery(const CallManager::ptr &call_manager, const OfflineCallback &cb,
+                             LoadBalanceStrategy strategy = LoadBalanceStrategy::ROUND_ROBIN)
+                : _offline_callback(cb), _strategy(strategy), _call_manager(call_manager) {}
 
-            bool discover(const BaseConnection::ptr &conn, const std::string &method, Address &host)
+            void setLoadBalanceStrategy(LoadBalanceStrategy strategy)
             {
+                std::unique_lock<std::mutex> lock(_mutex);
+                _strategy = strategy;
+                for (auto &kv : _method_hosts)
+                {
+                    kv.second->setStrategy(strategy);
+                }
+            }
+
+            bool discover(const BaseConnection::ptr &conn, const std::string &method,
+                          Address &host, const std::string &hash_key = "")
+            {
+                const std::string &lb_key = hash_key.empty() ? method : hash_key;
                 {
                     std::unique_lock<std::mutex> lock(_mutex);
                     auto it = _method_hosts.find(method);
-                    if (it != _method_hosts.end() && it->second->chooseHost(host))
+                    if (it != _method_hosts.end() && it->second->chooseHost(host, lb_key))
                     {
                         return true;
                     }
@@ -153,8 +273,8 @@ namespace rpc
                 }
 
                 std::unique_lock<std::mutex> lock(_mutex);
-                auto pool = std::make_shared<HostPool>(service_rsp->hosts());
-                if (!pool->chooseHost(host))
+                auto pool = std::make_shared<HostPool>(service_rsp->hosts(), _strategy);
+                if (!pool->chooseHost(host, lb_key))
                 {
                     ELOG("No available provider hosts for method: %s", method.c_str());
                     return false;
@@ -177,7 +297,7 @@ namespace rpc
                         auto it = _method_hosts.find(method);
                         if (it == _method_hosts.end())
                         {
-                            auto pool = std::make_shared<HostPool>();
+                            auto pool = std::make_shared<HostPool>(_strategy);
                             pool->appendHost(msg->host());
                             _method_hosts[method] = pool;
                         }
@@ -205,6 +325,7 @@ namespace rpc
 
         private:
             OfflineCallback _offline_callback;
+            LoadBalanceStrategy _strategy;
             std::mutex _mutex;
             std::unordered_map<std::string, HostPool::ptr> _method_hosts;
             CallManager::ptr _call_manager;

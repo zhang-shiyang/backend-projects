@@ -4,6 +4,8 @@
 #include <memory>
 
 #include "rpc/client/clients.hpp"
+#include "rpc/common/thread_pool.hpp"
+#include "rpc/common/typed_rpc.hpp"
 #include "rpc/protocol/dispatcher.hpp"
 #include "rpc/server/registry_service.hpp"
 #include "rpc/server/service_router.hpp"
@@ -59,7 +61,8 @@ namespace rpc
             using ptr = std::shared_ptr<RpcServer>;
 
             RpcServer(const Address &access_addr, bool enable_registry = false,
-                      const Address &registry_server_addr = Address(), int io_threads = 0)
+                      const Address &registry_server_addr = Address(),
+                      int io_threads = 0, int worker_threads = 0)
                 : _enable_registry(enable_registry),
                   _access_addr(access_addr),
                   _router(std::make_shared<ServiceRouter>()),
@@ -71,7 +74,12 @@ namespace rpc
                         registry_server_addr.first, registry_server_addr.second);
                 }
 
-                auto rpc_cb = std::bind(&ServiceRouter::onRpcRequest, _router.get(),
+                if (worker_threads > 0)
+                {
+                    _worker_pool = std::make_shared<ThreadPool>(static_cast<size_t>(worker_threads));
+                }
+
+                auto rpc_cb = std::bind(&RpcServer::onRpcRequest, this,
                                         std::placeholders::_1, std::placeholders::_2);
                 _dispatcher->registerHandler<RpcRequest>(MType::REQ_RPC, rpc_cb);
 
@@ -90,15 +98,37 @@ namespace rpc
                 _router->registerMethod(service);
             }
 
+            template <typename Func>
+            void registerTypedMethod(const std::string &name, Func &&func)
+            {
+                registerMethod(makeTypedMethod(name, std::forward<Func>(func)));
+            }
+
             void start()
             {
                 _server->start();
             }
 
         private:
+            void onRpcRequest(const BaseConnection::ptr &conn, RpcRequest::ptr &req)
+            {
+                if (_worker_pool)
+                {
+                    auto router = _router;
+                    auto req_copy = req;
+                    _worker_pool->enqueue([router, conn, req_copy]() mutable {
+                        router->onRpcRequest(conn, req_copy);
+                    });
+                    return;
+                }
+                _router->onRpcRequest(conn, req);
+            }
+
+        private:
             bool _enable_registry;
             Address _access_addr;
             client::RegistryClient::ptr _reg_client;
+            ThreadPool::ptr _worker_pool;
             ServiceRouter::ptr _router;
             Dispatcher::ptr _dispatcher;
             BaseServer::ptr _server;

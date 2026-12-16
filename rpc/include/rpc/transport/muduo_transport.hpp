@@ -1,5 +1,7 @@
 #pragma once
 
+#include <chrono>
+#include <condition_variable>
 #include <functional>
 #include <memory>
 #include <mutex>
@@ -7,7 +9,6 @@
 #include <unordered_map>
 #include <utility>
 
-#include <muduo/base/CountDownLatch.h>
 #include <muduo/net/Buffer.h>
 #include <muduo/net/EventLoop.h>
 #include <muduo/net/EventLoopThread.h>
@@ -234,9 +235,10 @@ namespace rpc
     public:
         using ptr = std::shared_ptr<MuduoClient>;
 
-        MuduoClient(const std::string &sip, int sport)
+        MuduoClient(const std::string &sip, int sport, int connect_timeout_ms = 3000)
             : _protocol(ProtocolFactory::create()),
-              _downlatch(1),
+              _connect_timeout_ms(connect_timeout_ms),
+              _connected_flag(false),
               _baseloop(_loopthread.startLoop()),
               _client(_baseloop, muduo::net::InetAddress(sip, sport), "MuduoClient") {}
 
@@ -249,7 +251,22 @@ namespace rpc
                 std::bind(&MuduoClient::onMessage, this,
                           std::placeholders::_1, std::placeholders::_2, std::placeholders::_3));
             _client.connect();
-            _downlatch.wait();
+            std::unique_lock<std::mutex> lock(_mutex);
+            if (_connect_timeout_ms > 0)
+            {
+                bool ok = _conn_cv.wait_for(lock, std::chrono::milliseconds(_connect_timeout_ms),
+                                            [this]() { return _connected_flag; });
+                if (!ok)
+                {
+                    ELOG("Connect timed out after %d ms!", _connect_timeout_ms);
+                    _client.stop();
+                    return;
+                }
+            }
+            else
+            {
+                _conn_cv.wait(lock, [this]() { return _connected_flag; });
+            }
             DLOG("Connected to server.");
         }
 
@@ -292,8 +309,9 @@ namespace rpc
                 {
                     std::unique_lock<std::mutex> lock(_mutex);
                     _conn = new_conn;
+                    _connected_flag = true;
                 }
-                _downlatch.countDown();
+                _conn_cv.notify_all();
                 if (_cb_connection)
                 {
                     _cb_connection(new_conn);
@@ -307,6 +325,7 @@ namespace rpc
                     std::unique_lock<std::mutex> lock(_mutex);
                     closed_conn = _conn;
                     _conn.reset();
+                    _connected_flag = false;
                 }
                 if (_cb_close && closed_conn)
                 {
@@ -348,9 +367,11 @@ namespace rpc
     private:
         static constexpr size_t maxDataSize = (1u << 20); // 1 MB
         BaseProtocol::ptr _protocol;
+        int _connect_timeout_ms;
         std::mutex _mutex;
+        std::condition_variable _conn_cv;
+        bool _connected_flag;
         BaseConnection::ptr _conn;
-        muduo::CountDownLatch _downlatch;
         muduo::net::EventLoopThread _loopthread;
         muduo::net::EventLoop *_baseloop;
         muduo::net::TcpClient _client;

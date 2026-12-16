@@ -69,3 +69,18 @@ if(RPC_BUILD_EXAMPLES)
     add_executable(topic_subscriber examples/pubsub/subscriber.cpp)
     target_link_libraries(topic_subscriber PRIVATE rpc_core)
 endif()
+
+option(RPC_BUILD_TESTS "Build RPC unit and integration tests" ON)
+if(RPC_BUILD_TESTS)
+    add_executable(phase2_test tests/phase2_test.cpp)
+    target_link_libraries(phase2_test PRIVATE rpc_core)
+
+    add_executable(phase3_test tests/phase3_test.cpp)
+    target_link_libraries(phase3_test PRIVATE rpc_core)
+endif()
+
+option(RPC_BUILD_BENCHMARKS "Build RPC benchmarks" ON)
+if(RPC_BUILD_BENCHMARKS)
+    add_executable(rpc_bench benchmarks/rpc_bench.cpp)
+    target_link_libraries(rpc_bench PRIVATE rpc_core)
+endif()

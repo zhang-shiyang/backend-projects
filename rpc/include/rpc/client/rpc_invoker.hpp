@@ -24,20 +24,33 @@ namespace rpc
             explicit RpcInvoker(const CallManager::ptr &call_manager) : _call_manager(call_manager) {}
 
             bool call(const BaseConnection::ptr &conn, const std::string &method,
-                      const Json::Value &params, Json::Value &result)
+                      const Json::Value &params, Json::Value &result,
+                      int timeout_ms = CallManager::kDefaultTimeoutMs, RCode *err_code = nullptr)
             {
                 auto req_msg = buildRequest(method, params);
                 BaseMessage::ptr rsp_msg;
-                if (!_call_manager->send(conn, req_msg, rsp_msg))
+                if (!_call_manager->send(conn, req_msg, rsp_msg, timeout_ms))
                 {
                     ELOG("Sync RPC call failed: %s", method.c_str());
+                    if (err_code)
+                    {
+                        *err_code = RCode::RCODE_DISCONNECTED;
+                    }
                     return false;
                 }
                 auto rpc_rsp_msg = std::dynamic_pointer_cast<RpcResponse>(rsp_msg);
                 if (!rpc_rsp_msg)
                 {
                     ELOG("Failed to cast response to RpcResponse!");
+                    if (err_code)
+                    {
+                        *err_code = RCode::RCODE_PARSE_FAILED;
+                    }
                     return false;
+                }
+                if (err_code)
+                {
+                    *err_code = rpc_rsp_msg->rcode();
                 }
                 if (rpc_rsp_msg->rcode() != RCode::RCODE_OK)
                 {
@@ -49,14 +62,15 @@ namespace rpc
             }
 
             bool call(const BaseConnection::ptr &conn, const std::string &method,
-                      const Json::Value &params, JsonAsyncResponse &result)
+                      const Json::Value &params, JsonAsyncResponse &result,
+                      int timeout_ms = CallManager::kDefaultTimeoutMs)
             {
                 auto req_msg = buildRequest(method, params);
                 auto json_promise = std::make_shared<std::promise<Json::Value>>();
                 result = json_promise->get_future();
                 CallManager::ResponseCallback cb = std::bind(
                     &RpcInvoker::onAsyncResponse, this, json_promise, std::placeholders::_1);
-                if (!_call_manager->send(conn, req_msg, cb))
+                if (!_call_manager->send(conn, req_msg, cb, timeout_ms))
                 {
                     ELOG("Async RPC call failed: %s", method.c_str());
                     return false;
@@ -65,12 +79,13 @@ namespace rpc
             }
 
             bool call(const BaseConnection::ptr &conn, const std::string &method,
-                      const Json::Value &params, const JsonResponseCallback &cb)
+                      const Json::Value &params, const JsonResponseCallback &cb,
+                      int timeout_ms = CallManager::kDefaultTimeoutMs)
             {
                 auto req_msg = buildRequest(method, params);
                 CallManager::ResponseCallback req_cb = std::bind(
                     &RpcInvoker::onCallbackResponse, this, cb, std::placeholders::_1);
-                if (!_call_manager->send(conn, req_msg, req_cb))
+                if (!_call_manager->send(conn, req_msg, req_cb, timeout_ms))
                 {
                     ELOG("Callback RPC call failed: %s", method.c_str());
                     return false;
