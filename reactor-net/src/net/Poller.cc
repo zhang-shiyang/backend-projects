@@ -4,22 +4,31 @@
 #include <cerrno>
 #include <cstdlib>
 #include <cstring>
+#include <unistd.h>
 
 #include "reactor/base/Log.h"
 
 namespace reactor {
 
 Poller::Poller() {
-    _epfd = epoll_create(kMaxEpollEvents);
+    _epfd = epoll_create1(EPOLL_CLOEXEC);
     if (_epfd < 0) {
         REACTOR_ERR_LOG("EPOLL CREATE FAILED!!");
         abort();
     }
 }
 
+Poller::~Poller() {
+    if (_epfd >= 0) {
+        close(_epfd);
+        _epfd = -1;
+    }
+}
+
 void Poller::Update(Channel *channel, int op) {
     int fd = channel->Fd();
     struct epoll_event ev;
+    std::memset(&ev, 0, sizeof(ev));
     ev.data.fd = fd;
     ev.events = channel->Events();
     int ret = epoll_ctl(_epfd, op, fd, &ev);
@@ -45,8 +54,8 @@ void Poller::RemoveEvent(Channel *channel) {
     auto it = _channels.find(channel->Fd());
     if (it != _channels.end()) {
         _channels.erase(it);
+        Update(channel, EPOLL_CTL_DEL);
     }
-    Update(channel, EPOLL_CTL_DEL);
 }
 
 void Poller::Poll(std::vector<Channel *> *active) {

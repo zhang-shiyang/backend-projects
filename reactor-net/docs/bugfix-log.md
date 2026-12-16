@@ -56,8 +56,23 @@
 
 ---
 
+### 6. `LoopThread` 析构触发 `std::terminate()` 与 `EventLoop` 资源/fd 泄漏
+- **文件**：`EventLoop.h/.cc`、`LoopThread.h/.cc`、`LoopThreadPool.h/.cc`、`Poller.h/.cc`、`TimerWheel.h/.cc`、`Acceptor.h/.cc`、`TcpServer.h/.cc`
+- **现象与风险**：
+  1. `LoopThread` 持有 `std::thread` 但无析构函数，对象销毁时因线程仍处于 `joinable` 状态直接触发 `std::terminate()` 崩溃；
+  2. `EventLoop::Start()` 为 `while (1)` 死循环且阻塞在 `epoll_wait`，无法主动停机；
+  3. `Poller`/`EventLoop`/`TimerWheel` 未关闭 `epfd`/`eventfd`/`timerfd`，动态创建销毁客户端会持续泄漏 fd 和内存；
+  4. 析构顺序不当会导致 `Channel` 注销时访问已关闭的 `epfd`，或 `TimerWheel` 析构时误触发未到期任务回调。
+- **修复**：
+  1. `EventLoop` 增加 `std::atomic<bool> _quit` 和 `Stop()`（跨线程时写 `eventfd` 唤醒 `epoll_wait`）；
+  2. 严格控制成员声明顺序（`EventLoop` 中 `_poller` 先于 `_event_channel`/`_timer_wheel`；`TcpServer` 中 `_baseloop` 先于 `_acceptor`/`_pool`/`_conns`），确保按“业务连接 → 工作线程 → 定时器/Channel 注销 → 关闭 `epfd`”的逆序安全析构；
+  3. `TimerWheel::~TimerWheel()` 析构前先取消全部待执行任务再关闭 `timerfd`；`LoopThread::~LoopThread()` 自动 `Stop()` 并 `join()`；`LoopThreadPool` 改用 `std::unique_ptr` 管理线程。
+
+---
+
 ## 验证记录
 - **编译环境**：WSL 2 (`Ubuntu-22.04`)，`g++ 11.4.0` + `CMake 3.22.1`，`-Wall -Wextra` 下 `libreactor_net.a` 0 错误 0 警告通过。
-- **冒烟验证**：
+- **冒烟与自动化验证**：
   - `echo_server` 连续两次立即启停同一端口 `8500` 并完成收发（验证 `SO_REUSEADDR` 修复生效）；
-  - `http_server` 正常处理 `GET /hello` 返回 `200 OK`。
+  - `http_server` 正常处理 `GET /hello` 返回 `200 OK`；
+  - `test_graceful_shutdown` 通过：20 轮 `LoopThread` 启停与 `TcpServer` 优雅停机实测均满足 `fd_before=4 == fd_after=4`（零崩溃、零 fd 泄漏）。

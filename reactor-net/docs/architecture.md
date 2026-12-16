@@ -73,6 +73,8 @@ flowchart TD
 | **`Poller`** | 服务员的“眼睛” | 封装 Linux `epoll`。同时盯着成百上千个 `fd`，没动静时休眠不占 CPU，有动静时把活跃的 `Channel` 列表交出来 | `include/reactor/net/Poller.h` / `src/net/Poller.cc` |
 | **`Channel`** | 每桌客人的“呼叫铃” | 把一个 `fd`、它监控的事件（读/写）以及就绪后的回调函数绑在一起。`Poller` 监控和分发的都是 `Channel` | `include/reactor/net/Channel.h` / `src/net/Channel.cc` |
 | **`TimerWheel` + `TimerTask`** | 定时清桌闹钟 | 基于 `timerfd` 的 60 槽秒级时间轮。利用 `shared_ptr` 引用计数：每次连接有动静就往后面的槽位多放一份拷贝（续命）；如果超时没人续命，秒针走到槽位清空后引用计数归零，析构时自动关闭空闲连接 | `include/reactor/net/TimerWheel.h` / `src/net/TimerWheel.cc` |
+| **`TimerQueue`** | 精准毫秒秒表 | 基于 `timerfd` + `std::set` 有序集合的毫秒级定时器，支持 `RunAfterMs`/`RunEveryMs`/`CancelTimer`（含回调内自取消），用于 RPC 请求超时、心跳与重连退避 | `include/reactor/net/TimerQueue.h` / `src/net/TimerQueue.cc` |
+| **`Connector` + `TcpClient`** | 主动外联专员 | 非阻塞异步建连器（`EPOLLOUT` + `SO_ERROR` 检测 + 指数退避重连）与事件驱动客户端封装，配合 `LoopThread` 可直接承接上层 RPC 客户端 | `include/reactor/net/Connector.h`、`TcpClient.h` / `src/net/` |
 
 ### 3. 单连接封装层（干脏活累活）
 

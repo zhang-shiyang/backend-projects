@@ -24,6 +24,7 @@ private:
     int _port;
     int _timeout;
     bool _enable_inactive_release;
+    // _baseloop 先于 _acceptor / _pool / _conns 声明，保证析构时先回收连接与工作线程，最后释放主循环
     EventLoop _baseloop;
     Acceptor _acceptor;
     LoopThreadPool _pool;
@@ -42,6 +43,12 @@ private:
 
 public:
     explicit TcpServer(int port);
+    ~TcpServer();
+
+    TcpServer(const TcpServer &) = delete;
+    TcpServer &operator=(const TcpServer &) = delete;
+
+    EventLoop *BaseLoop();
 
     void SetThreadCount(int count);
     void SetConnectedCallback(const ConnectedCallback &cb);
@@ -51,7 +58,9 @@ public:
     void EnableInactiveRelease(int timeout);
 
     void RunAfter(const Functor &task, int delay);
+    uint64_t RunAfterMs(uint64_t delay_ms, const Functor &task);
     void Start();
+    void Stop();
 };
 
 }  // namespace reactor

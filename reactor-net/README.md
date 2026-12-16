@@ -4,7 +4,7 @@
 
 代码依赖 Linux 的 `epoll`、`eventfd`、`timerfd`，在 Linux 上使用 `CMake` + `g++` 编译。
 
-> 模块定位、主从 Reactor 架构与完整请求流程图见 [docs/architecture.md](docs/architecture.md)；核心 Bug 修复与踩坑复盘见 [docs/bugfix-log.md](docs/bugfix-log.md)。
+> 文档导航：[架构与流程图](docs/architecture.md) · [核心 Bug 复盘](docs/bugfix-log.md) · [改造留痕与路线图](docs/changelog.md)
 
 ## 目录结构
 
@@ -15,9 +15,9 @@ reactor-net/
 │   └── architecture.md         # 模块定位与架构流程图
 ├── include/reactor/
 │   ├── base/                   # 基础工具：Log.h / Any.h / Buffer.h
-│   └── net/                    # Reactor 核心：Socket / Channel / Poller / TimerWheel /
+│   └── net/                    # Reactor 核心：Socket / Channel / Poller / TimerWheel / TimerQueue /
 │                               # EventLoop / LoopThread / LoopThreadPool /
-│                               # Connection / Acceptor / TcpServer / Server.h
+│                               # Connection / Acceptor / TcpServer / Connector / TcpClient / Server.h
 ├── src/
 │   ├── base/                   # Buffer.cc
 │   └── net/                    # 核心网络层 .cc 实现

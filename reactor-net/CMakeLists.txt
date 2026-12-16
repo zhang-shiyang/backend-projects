@@ -16,12 +16,15 @@ add_library(reactor_net STATIC
     src/net/Channel.cc
     src/net/Poller.cc
     src/net/TimerWheel.cc
+    src/net/TimerQueue.cc
     src/net/EventLoop.cc
     src/net/LoopThread.cc
     src/net/LoopThreadPool.cc
     src/net/Connection.cc
     src/net/Acceptor.cc
     src/net/TcpServer.cc
+    src/net/Connector.cc
+    src/net/TcpClient.cc
 )
 target_include_directories(reactor_net PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/include
@@ -38,11 +41,17 @@ if(REACTOR_BUILD_EXAMPLES)
     target_link_libraries(http_server PRIVATE reactor_net)
 endif()
 
-# 手工测试客户端
+# 手工测试客户端 & 单元测试
 option(REACTOR_BUILD_TESTS "Build manual test clients" ON)
 if(REACTOR_BUILD_TESTS)
     foreach(idx RANGE 1 6)
         add_executable(client${idx} test/client${idx}.cpp)
         target_link_libraries(client${idx} PRIVATE reactor_net)
     endforeach()
+
+    add_executable(test_graceful_shutdown test/test_graceful_shutdown.cpp)
+    target_link_libraries(test_graceful_shutdown PRIVATE reactor_net)
+
+    add_executable(test_timer_and_client test/test_timer_and_client.cpp)
+    target_link_libraries(test_timer_and_client PRIVATE reactor_net)
 endif()

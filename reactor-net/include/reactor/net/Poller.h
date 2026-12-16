@@ -22,6 +22,10 @@ private:
 
 public:
     Poller();
+    ~Poller();
+
+    Poller(const Poller &) = delete;
+    Poller &operator=(const Poller &) = delete;
 
     void UpdateEvent(Channel *channel);
     void RemoveEvent(Channel *channel);

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <atomic>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -9,6 +10,7 @@
 
 #include "reactor/net/Channel.h"
 #include "reactor/net/Poller.h"
+#include "reactor/net/TimerQueue.h"
 #include "reactor/net/TimerWheel.h"
 
 namespace reactor {
@@ -19,12 +21,16 @@ public:
 
 private:
     std::thread::id _thread_id;
+    std::atomic<bool> _quit;
+    // _poller 必须先于 _event_channel 和 _timer_wheel 声明，
+    // 确保析构时所有 Channel 先从 Poller 注销，最后再关闭 epfd
+    Poller _poller;
     int _event_fd;
     std::unique_ptr<Channel> _event_channel;
-    Poller _poller;
     std::vector<Functor> _tasks;
     std::mutex _mutex;
     TimerWheel _timer_wheel;
+    TimerQueue _timer_queue;
 
 private:
     void RunAllTask();
@@ -34,8 +40,13 @@ private:
 
 public:
     EventLoop();
+    ~EventLoop();
+
+    EventLoop(const EventLoop &) = delete;
+    EventLoop &operator=(const EventLoop &) = delete;
 
     void Start();
+    void Stop();
 
     bool IsInLoop() const;
     void AssertInLoop() const;
@@ -50,6 +61,11 @@ public:
     void TimerRefresh(uint64_t id);
     void TimerCancel(uint64_t id);
     bool HasTimer(uint64_t id) const;
+
+    // 毫秒级高精度定时器接口（适合 RPC 超时、重连退避、心跳）
+    uint64_t RunAfterMs(uint64_t delay_ms, const TimerQueue::TimerCallback &cb);
+    uint64_t RunEveryMs(uint64_t interval_ms, const TimerQueue::TimerCallback &cb);
+    void CancelTimer(uint64_t timer_id);
 };
 
 }  // namespace reactor

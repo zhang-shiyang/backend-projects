@@ -25,6 +25,10 @@ private:
 
 public:
     Acceptor(EventLoop *loop, int port);
+    ~Acceptor();
+
+    Acceptor(const Acceptor &) = delete;
+    Acceptor &operator=(const Acceptor &) = delete;
 
     void SetAcceptCallback(const AcceptCallback &cb);
     void Listen();

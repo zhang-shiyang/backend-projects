@@ -11,21 +11,25 @@ void LoopThreadPool::SetThreadCount(int count) { _thread_count = count; }
 
 void LoopThreadPool::Create() {
     if (_thread_count > 0) {
-        _threads.resize(_thread_count);
-        _loops.resize(_thread_count);
+        _threads.clear();
+        _loops.clear();
+        _threads.reserve(_thread_count);
+        _loops.reserve(_thread_count);
         for (int i = 0; i < _thread_count; i++) {
-            _threads[i] = new LoopThread();
-            _loops[i] = _threads[i]->GetLoop();
+            std::unique_ptr<LoopThread> t(new LoopThread());
+            _loops.push_back(t->GetLoop());
+            _threads.push_back(std::move(t));
         }
     }
 }
 
 EventLoop *LoopThreadPool::NextLoop() {
-    if (_thread_count == 0) {
+    if (_loops.empty()) {
         return _baseloop;
     }
-    _next_idx = (_next_idx + 1) % _thread_count;
-    return _loops[_next_idx];
+    EventLoop *loop = _loops[_next_idx];
+    _next_idx = (_next_idx + 1) % static_cast<int>(_loops.size());
+    return loop;
 }
 
 }  // namespace reactor

@@ -29,6 +29,19 @@ TcpServer::TcpServer(int port)
     _acceptor.Listen();
 }
 
+TcpServer::~TcpServer() {
+    // 解除剩余连接对 TcpServer 的回调并清空表，防止析构期间悬空回调
+    for (auto &kv : _conns) {
+        if (kv.second) {
+            kv.second->SetSrvClosedCallback(nullptr);
+            kv.second->Release();
+        }
+    }
+    _conns.clear();
+}
+
+EventLoop *TcpServer::BaseLoop() { return &_baseloop; }
+
 void TcpServer::RunAfterInLoop(const Functor &task, int delay) {
     _next_id++;
     _baseloop.TimerAdd(_next_id, delay, task);
@@ -79,9 +92,15 @@ void TcpServer::RunAfter(const Functor &task, int delay) {
     _baseloop.RunInLoop(std::bind(&TcpServer::RunAfterInLoop, this, task, delay));
 }
 
+uint64_t TcpServer::RunAfterMs(uint64_t delay_ms, const Functor &task) {
+    return _baseloop.RunAfterMs(delay_ms, task);
+}
+
 void TcpServer::Start() {
     _pool.Create();
     _baseloop.Start();
 }
+
+void TcpServer::Stop() { _baseloop.Stop(); }
 
 }  // namespace reactor

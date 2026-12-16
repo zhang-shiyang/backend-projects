@@ -1,6 +1,8 @@
 #include "reactor/net/TimerWheel.h"
 
+#include <cerrno>
 #include <cstdlib>
+#include <cstring>
 #include <sys/timerfd.h>
 #include <unistd.h>
 
@@ -13,8 +15,8 @@ TimerTask::TimerTask(uint64_t id, uint32_t delay, const TaskFunc &cb)
     : _id(id), _timeout(delay), _canceled(false), _task_cb(cb) {}
 
 TimerTask::~TimerTask() {
-    if (_canceled == false) _task_cb();
-    _release();
+    if (_canceled == false && _task_cb) _task_cb();
+    if (_release) _release();
 }
 
 void TimerTask::Cancel() { _canceled = true; }
@@ -34,6 +36,26 @@ TimerWheel::TimerWheel(EventLoop *loop)
     _timer_channel->EnableRead();
 }
 
+TimerWheel::~TimerWheel() {
+    // 析构前先取消全部待执行任务，避免 EventLoop 退出时误触发外部回调
+    for (auto &bucket : _wheel) {
+        for (auto &task : bucket) {
+            if (task) task->Cancel();
+        }
+        bucket.clear();
+    }
+    _timers.clear();
+
+    if (_timer_channel) {
+        _timer_channel->Remove();
+        _timer_channel.reset();
+    }
+    if (_timerfd >= 0) {
+        close(_timerfd);
+        _timerfd = -1;
+    }
+}
+
 void TimerWheel::RemoveTimer(uint64_t id) {
     auto it = _timers.find(id);
     if (it != _timers.end()) {
@@ -42,12 +64,13 @@ void TimerWheel::RemoveTimer(uint64_t id) {
 }
 
 int TimerWheel::CreateTimerFd() {
-    int timerfd = timerfd_create(CLOCK_MONOTONIC, 0);
+    int timerfd = timerfd_create(CLOCK_MONOTONIC, TFD_NONBLOCK | TFD_CLOEXEC);
     if (timerfd < 0) {
         REACTOR_ERR_LOG("TIMERFD CREATE FAILED!");
         abort();
     }
     struct itimerspec itime;
+    std::memset(&itime, 0, sizeof(itime));
     itime.it_value.tv_sec = 1;
     itime.it_value.tv_nsec = 0;
     itime.it_interval.tv_sec = 1;
@@ -58,8 +81,11 @@ int TimerWheel::CreateTimerFd() {
 
 int TimerWheel::ReadTimerFd() {
     uint64_t times = 0;
-    int ret = read(_timerfd, &times, 8);
+    ssize_t ret = read(_timerfd, &times, sizeof(times));
     if (ret < 0) {
+        if (errno == EAGAIN || errno == EINTR) {
+            return 0;
+        }
         REACTOR_ERR_LOG("READ TIMERFD FAILED!");
         abort();
     }

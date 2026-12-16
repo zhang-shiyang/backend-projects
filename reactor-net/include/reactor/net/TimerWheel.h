@@ -59,6 +59,10 @@ private:
 
 public:
     explicit TimerWheel(EventLoop *loop);
+    ~TimerWheel();
+
+    TimerWheel(const TimerWheel &) = delete;
+    TimerWheel &operator=(const TimerWheel &) = delete;
 
     void TimerAdd(uint64_t id, uint32_t delay, const TaskFunc &cb);
     void TimerRefresh(uint64_t id);

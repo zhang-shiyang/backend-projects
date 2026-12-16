@@ -16,6 +16,8 @@ Acceptor::Acceptor(EventLoop *loop, int port)
     _channel.SetReadCallback(std::bind(&Acceptor::HandleRead, this));
 }
 
+Acceptor::~Acceptor() { _channel.Remove(); }
+
 void Acceptor::HandleRead() {
     while (true) {
         int newfd = _socket.Accept();

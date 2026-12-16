@@ -12,11 +12,25 @@ namespace reactor {
 
 EventLoop::EventLoop()
     : _thread_id(std::this_thread::get_id()),
+      _quit(false),
+      _poller(),
       _event_fd(CreateEventFd()),
       _event_channel(new Channel(this, _event_fd)),
-      _timer_wheel(this) {
+      _timer_wheel(this),
+      _timer_queue(this) {
     _event_channel->SetReadCallback(std::bind(&EventLoop::ReadEventFd, this));
     _event_channel->EnableRead();
+}
+
+EventLoop::~EventLoop() {
+    if (_event_channel) {
+        _event_channel->Remove();
+        _event_channel.reset();
+    }
+    if (_event_fd >= 0) {
+        close(_event_fd);
+        _event_fd = -1;
+    }
 }
 
 void EventLoop::RunAllTask() {
@@ -41,7 +55,7 @@ int EventLoop::CreateEventFd() {
 
 void EventLoop::ReadEventFd() {
     uint64_t res = 0;
-    int ret = read(_event_fd, &res, sizeof(res));
+    ssize_t ret = read(_event_fd, &res, sizeof(res));
     if (ret < 0) {
         if (errno == EINTR || errno == EAGAIN) {
             return;
@@ -53,9 +67,9 @@ void EventLoop::ReadEventFd() {
 
 void EventLoop::WakeUpEventFd() {
     uint64_t val = 1;
-    int ret = write(_event_fd, &val, sizeof(val));
+    ssize_t ret = write(_event_fd, &val, sizeof(val));
     if (ret < 0) {
-        if (errno == EINTR) {
+        if (errno == EINTR || errno == EAGAIN) {
             return;
         }
         REACTOR_ERR_LOG("WRITE EVENTFD FAILED!");
@@ -64,13 +78,21 @@ void EventLoop::WakeUpEventFd() {
 }
 
 void EventLoop::Start() {
-    while (1) {
+    _quit.store(false, std::memory_order_release);
+    while (!_quit.load(std::memory_order_acquire)) {
         std::vector<Channel *> actives;
         _poller.Poll(&actives);
         for (auto &channel : actives) {
             channel->HandleEvent();
         }
         RunAllTask();
+    }
+}
+
+void EventLoop::Stop() {
+    _quit.store(true, std::memory_order_release);
+    if (!IsInLoop()) {
+        WakeUpEventFd();
     }
 }
 
@@ -107,5 +129,15 @@ void EventLoop::TimerRefresh(uint64_t id) { _timer_wheel.TimerRefresh(id); }
 void EventLoop::TimerCancel(uint64_t id) { _timer_wheel.TimerCancel(id); }
 
 bool EventLoop::HasTimer(uint64_t id) const { return _timer_wheel.HasTimer(id); }
+
+uint64_t EventLoop::RunAfterMs(uint64_t delay_ms, const TimerQueue::TimerCallback &cb) {
+    return _timer_queue.AddTimer(delay_ms, cb, 0);
+}
+
+uint64_t EventLoop::RunEveryMs(uint64_t interval_ms, const TimerQueue::TimerCallback &cb) {
+    return _timer_queue.AddTimer(interval_ms, cb, interval_ms);
+}
+
+void EventLoop::CancelTimer(uint64_t timer_id) { _timer_queue.Cancel(timer_id); }
 
 }  // namespace reactor
