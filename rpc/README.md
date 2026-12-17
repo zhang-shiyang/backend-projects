@@ -26,6 +26,8 @@ rpc/
 │   ├── direct_rpc/              # 直连模式 RPC（server + client）
 │   ├── registry_rpc/            # 注册中心 + 服务发现 RPC（registry_server + rpc_server + rpc_client）
 │   └── pubsub/                  # 发布订阅（broker_server + publisher + subscriber）
+├── apps/
+│   └── config_center/           # 分布式配置中心（Mini-Nacos：持久化/CAS/热推送/降级/CLI）
 ├── tests/                       # 自动化集成测试（phase2_test / phase3_test）
 ├── benchmarks/                  # 多线程 QPS / P99 延迟压测工具（rpc_bench）
 └── demo/                        # 早期依赖学习示例（JsonCpp / Muduo）
@@ -59,6 +61,13 @@ cmake --build build -j
    ./build/topic_subscriber
    ./build/topic_publisher
    ```
+4. **分布式配置中心（Mini-Nacos，含 Web 可视化控制台 + 实时业务热生效演示）**：
+   ```bash
+   # 一键启动全套服务（注册中心 + 主题广播 + 配置中心 + Web 网关）
+   ./apps/config_center/start_demo.sh
+   # 然后在浏览器打开：http://localhost:8085
+   ```
+   也可以单独运行交互式命令行客户端 `./build/config_cli` 或端到端测试 `./build/config_center_test`。
 
 ## 最小使用示例
 

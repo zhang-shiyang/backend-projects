@@ -132,12 +132,50 @@
 
 ---
 
-## 后续改造路线图（待办）
+## 阶段 4：基于 RPC 框架落地分布式配置中心（Mini-Nacos）
 
-每完成一个小阶段后，将按上面的格式把改造细节、验证结果与 Commit 哈希追加记录到本文档中：
+- **为什么改**：单纯的 `Add(1, 2)` 示例无法充分展示框架的工程价值，因此基于本 RPC 框架的全部核心能力（强类型 RPC、注册发现、负载均衡与故障转移、业务线程池、超时控制、Pub/Sub 实时推送）落地一款真正可用的分布式配置中心应用。
+
+### 具体改动清单
+
+1. **版本化持久化存储引擎（`apps/config_center/config_store.hpp`）**
+   - 线程安全配置 KV 存储，每次更新递增版本号并记录完整变更历史（`SET` / `DEL` + 时间戳）；
+   - 支持 **CAS 乐观锁**（`expected_version >= 0` 时校验版本，防止多客户端并发写覆盖）；
+   - 支持 **原子落盘持久化**（先写 `.tmp` 再 `rename` 覆盖 JSON 文件），服务端重启后自动加载恢复。
+
+2. **客户端 SDK（`apps/config_center/config_sdk.hpp`）**
+   - `ConfigClient` 封装 `RpcClient`（服务发现 + 负载均衡 + 失败重试）与 `TopicClient`（实时热推送）；
+   - 内置本地配置缓存：服务端推送变更时自动刷新缓存；当远端配置中心不可用时，`get()` 自动降级读取本地缓存兜底；
+   - 提供 `watch(key, cb)` 与 `watchAll(cb)`，毫秒级接收配置热更新回调。
+
+3. **配置中心服务端与交互式 CLI（`config_server_node.hpp`、`config_server.cpp`、`config_cli.cpp`）**
+   - `config_server` 注册 `ConfigSet / ConfigGet / ConfigDel / ConfigList / ConfigHistory` 五个强类型 RPC 方法到注册中心，开启 `io_threads=2, worker_threads=4`，变更时自动向 `TopicServer` 广播推送；
+   - `config_cli` 提供交互式命令行控制台，支持 `set / get / del / list / history / watch / watchall / help / quit`。
+
+4. **Web 可视化控制台 + 实时业务联动沙盒（`mini_http.hpp`、`config_web_gateway.cpp`、`wwwroot/index.html`、`start_demo.sh`）**
+   - 复用自研 `rpc::ThreadPool` 实现轻量级 HTTP/1.1 网关（`config_web_gateway`，监听 `8085`），对外提供配置增删改查、CAS 冲突返回 `409`、变更历史与一键回滚、业务状态与业务调用 REST API；
+   - 内嵌实时下游业务服务（`DemoBusinessService`），通过 `ConfigClient::watchAll()` 监听 `biz.maintenance_mode`、`biz.rate_limit`（5 秒滑动窗口限流）、`biz.welcome_msg`，配置修改后毫秒级热生效，无需重启；
+   - 提供零依赖单页 Web 控制台（`wwwroot/index.html`）与一键启动脚本 `apps/config_center/start_demo.sh`。
+
+5. **全链路端到端测试（`apps/config_center/config_center_test.cpp`）**
+   - 接入 `CMakeLists.txt`（新增 `config_server`、`config_cli`、`config_web_gateway`、`config_center_test` 四个目标）。
+
+### 验证结果（WSL 2 `Ubuntu-22.04`，Release 构建）
+- **编译**：`-Wall -Wextra` 下 `config_server`、`config_cli`、`config_web_gateway`、`config_center_test` 全部 **0 错误、0 警告**。
+- **`./build/config_center_test` 实测结果（3/3 全部通过）**：
+  - `[TEST 1]` 增删改查、CAS 乐观锁冲突拦截与成功更新、历史记录查询、`watch` 实时热推送与本地缓存自动同步通过；
+  - `[TEST 2]` 强杀服务端后 `get()` 自动降级命中本地缓存，重启服务端后从 JSON 持久化文件无损恢复数据与版本号；
+  - `[TEST 3]` 双节点部署下强杀节点 1，客户端经注册中心与重试机制无缝故障转移至节点 2。
+- **Web 网关与业务热生效验证**：
+  - 通过 `POST /api/configs` 动态修改 `biz.rate_limit = 2`，连续 3 次调用 `/api/biz/invoke` 返回 `[200, 200, 429]`；
+  - 动态切换 `biz.maintenance_mode = true`，调用 `/api/biz/invoke` 立刻返回 `503 Service Unavailable`。
+
+---
+
+## 后续改造路线图（待办）
 
 - [x] **阶段 2：RPC 核心健壮性与并发升级**（已完成并验证）
 - [x] **阶段 3：强类型 C++11 模板封装、单元测试与性能压测**（已完成并验证）
-- [ ] **阶段 4：上层可用应用落地（+ 可选接入自研 `reactor-net` 双后端对比）**
-  - 基于本框架（RPC + 服务发现 + Pub/Sub）落地一个实际可运行的应用（如分布式配置中心 / 分布式任务调度 / 分布式 OJ 判题集群）；
-  - 待 `reactor-net` 补齐 `TcpClient` 与优雅退出后，作为第二传输后端接入 `transport/`，与原生 `Muduo` 做对比压测。
+- [x] **阶段 4：基于 RPC 落地分布式配置中心（Mini-Nacos）**（已完成并验证）
+- [ ] **阶段 5（可选）：底层传输层接入自研 `reactor-net`**
+  - 待 `reactor-net` 补齐 `TcpClient` 与优雅退出后，作为第二传输后端接入 `include/rpc/transport/`，与原生 `Muduo` 做双后端 QPS / P99 延迟对比压测。

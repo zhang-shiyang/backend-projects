@@ -84,3 +84,18 @@ if(RPC_BUILD_BENCHMARKS)
     add_executable(rpc_bench benchmarks/rpc_bench.cpp)
     target_link_libraries(rpc_bench PRIVATE rpc_core)
 endif()
+
+option(RPC_BUILD_APPS "Build applications on top of RPC" ON)
+if(RPC_BUILD_APPS)
+    add_executable(config_server apps/config_center/config_server.cpp)
+    target_link_libraries(config_server PRIVATE rpc_core)
+
+    add_executable(config_cli apps/config_center/config_cli.cpp)
+    target_link_libraries(config_cli PRIVATE rpc_core)
+
+    add_executable(config_center_test apps/config_center/config_center_test.cpp)
+    target_link_libraries(config_center_test PRIVATE rpc_core)
+
+    add_executable(config_web_gateway apps/config_center/config_web_gateway.cpp)
+    target_link_libraries(config_web_gateway PRIVATE rpc_core)
+endif()
