@@ -132,7 +132,7 @@ int main(int argc, char *argv[])
     double avg_ms = all_lats.empty() ? 0.0 : (sum_us / static_cast<double>(all_lats.size())) / 1000.0;
 
     std::cout << std::fixed << std::setprecision(2);
-    std::cout << "=== RPC Benchmark Report [" << rpc::activeTransportName() << "] ===" << std::endl;
+    std::cout << "=== PulseRPC Benchmark Report [" << rpc::activeTransportName() << "] ===" << std::endl;
     std::cout << "Config      : client_threads=" << client_threads
               << ", reqs/thread=" << reqs_per_thread
               << ", server_io_threads=" << io_threads

@@ -1,6 +1,6 @@
-# rpc
+# PulseRPC
 
-一个基于 C++11 的轻量级 RPC 框架，内置 **远程过程调用（同步 / Future 异步 / 回调异步）**、**服务注册与发现（轮询负载均衡 + 上下线实时推送）** 与 **发布订阅（Pub/Sub）** 三大核心能力。
+一个基于 C++11 的轻量级高性能分布式 RPC 框架（Pulse 微服务基础设施套件：`PulseNet` → `PulseRPC` → `PulseConfig`），内置 **强类型/动态远程过程调用（同步 / Future 异步 / 回调异步）**、**服务注册与发现（轮询 / 随机 / 一致性哈希负载均衡 + 自动重试）**、**发布订阅（Pub/Sub）** 与 **分布式配置中心 `PulseConfig`**。
 
 底层通过抽象传输层（`transport.hpp`）完全解耦网络库，支持 **自研 `PulseNet`（默认）** 与 **原生 `Muduo`** 双网络后端一键切换与对比压测（`-DRPC_TRANSPORT=pulsenet|muduo`），在 Linux / WSL 2 下使用 `CMake` + `g++` 统一构建。
 
@@ -9,7 +9,7 @@
 ## 目录结构
 
 ```text
-rpc/
+pulserpc/
 ├── CMakeLists.txt
 ├── README.md
 ├── docs/
@@ -27,7 +27,7 @@ rpc/
 │   ├── registry_rpc/            # 注册中心 + 服务发现 RPC（registry_server + rpc_server + rpc_client）
 │   └── pubsub/                  # 发布订阅（broker_server + publisher + subscriber）
 ├── apps/
-│   └── config_center/           # 分布式配置中心（Mini-Nacos：持久化/CAS/热推送/降级/CLI）
+│   └── config_center/           # PulseConfig 分布式配置中心（持久化/CAS/热推送/降级/Web 控制台/CLI）
 ├── tests/                       # 自动化集成测试（phase2_test / phase3_test）
 ├── benchmarks/                  # 多线程 QPS / P99 延迟压测工具（rpc_bench）
 └── demo/                        # 早期依赖学习示例（JsonCpp / Muduo）
@@ -67,7 +67,7 @@ cmake --build build -j
    ./build/topic_subscriber
    ./build/topic_publisher
    ```
-4. **分布式配置中心（Mini-Nacos，含 Web 可视化控制台 + 实时业务热生效演示）**：
+4. **PulseConfig 分布式配置中心（含 Web 可视化控制台 + 实时业务热生效演示）**：
    ```bash
    # 一键启动全套服务（注册中心 + 主题广播 + 配置中心 + Web 网关）
    ./apps/config_center/start_demo.sh

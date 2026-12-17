@@ -31,15 +31,15 @@ PID_REG=$!
 PID_BROKER=$!
 sleep 0.4
 
-"$BUILD_DIR/config_server" 9101 /tmp/mini_nacos_data.json >/tmp/mini_nacos_cfg1.log 2>&1 &
+"$BUILD_DIR/config_server" 9101 /tmp/pulseconfig_data.json >/tmp/pulseconfig_cfg1.log 2>&1 &
 PID_CFG1=$!
 sleep 0.4
 
 echo "============================================================"
-echo " Mini-Nacos Demo Started!"
+echo " PulseConfig Demo Started! (Powered by PulseNet + PulseRPC)"
 echo "   RegistryServer : 127.0.0.1:8080"
 echo "   TopicBroker    : 127.0.0.1:7070"
-echo "   ConfigServer   : 127.0.0.1:9101 (data: /tmp/mini_nacos_data.json)"
+echo "   ConfigServer   : 127.0.0.1:9101 (data: /tmp/pulseconfig_data.json)"
 echo "   Web Console    : http://localhost:8085"
 echo " Press Ctrl+C to stop all services."
 echo "============================================================"

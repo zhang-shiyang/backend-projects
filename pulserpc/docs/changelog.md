@@ -1,6 +1,6 @@
-# rpc 改造留痕与复盘记录
+# PulseRPC 改造留痕与复盘记录
 
-本文按时间线记录 `rpc` 框架从原始教学 Demo 一步步演进的完整过程：每一步记录**“改造前现状 → 为什么要改 → 具体改动 → 验证结果 → 对应 Commit”**，方便随时复盘。
+本文按时间线记录 `PulseRPC`（原 `rpc`，现与 `PulseNet`、`PulseConfig` 组成 Pulse 微服务基础设施套件）从原始教学 Demo 一步步演进的完整过程：每一步记录**“改造前现状 → 为什么要改 → 具体改动 → 验证结果 → 对应 Commit”**，方便随时复盘。
 
 - 架构与模块流程见 [architecture.md](architecture.md)
 - 核心 Bug 深度分析见 [bugfix-log.md](bugfix-log.md)
