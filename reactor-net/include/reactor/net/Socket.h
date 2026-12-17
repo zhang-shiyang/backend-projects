@@ -38,6 +38,7 @@ public:
 
     void ReuseAddress();
     void NonBlock();
+    void SetTcpNoDelay(bool on);
 };
 
 }  // namespace reactor

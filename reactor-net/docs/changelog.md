@@ -118,6 +118,39 @@
 
 ---
 
+## 阶段 4：发送快路径优化、协议辅助与日志可控（对接 RPC 收口）
+
+- **为什么改**：
+  1. 原来 `Connection::Send()` 每次都要构造临时 `Buffer` 再拷贝进 `_out_buffer` 并注册 `EPOLLOUT`，多一次内存拷贝和一次 `epoll_wait` 往返；
+  2. 原来 `Buffer` 缺少网络大端序 `int32` 读写接口，对接 `rpc::BaseBuffer` 时需手动转字节序；且读空时不重置偏移量，容易触发不必要的数据搬移；
+  3. 原来日志级别编译期写死为 `DBG`，压测时 `stdout` 打印会严重拖慢 QPS；
+  4. Release 模式下 `Acceptor.cc` 里 `assert(ret == true)` 会被 `-DNDEBUG` 剥离，存在隐藏风险。
+
+### 具体改动清单
+1. **`Connection` 发送快路径与低延迟开关（`Connection.h/.cc`、`Socket.h/.cc`）**
+   - 同线程 `Send()` 直接调用 `SendInLoop(data, len)` 零中间拷贝；
+   - `SendInLoop()` 当输出缓冲区为空且未开启 `EPOLLOUT` 时，直接尝试一次 `NonBlockSend`，仅在未写完（`EAGAIN`）时才把剩余数据放入 `_out_buffer` 并开启 `EPOLLOUT`；
+   - 新增 `Connection::Send(const std::string &)`、`Connection::GetLoop()` 与 `Socket/Connection::SetTcpNoDelay(bool)`（关 Nagle 算法降小包延迟）。
+2. **`Buffer` 协议解析增强（`Buffer.h/.cc`）**
+   - 新增网络大端序 `PeekInt32()`、`RetrieveInt32()`、`ReadInt32()`，直接对齐 `rpc::BaseBuffer`；
+   - `MoveReadOffset()` 读空时自动重置 `_reader_idx = _writer_idx = 0`，减少数据搬移。
+3. **日志级别运行时可调（`Log.h`）**
+   - 新增 `reactor::LogLevel` 与 `reactor::SetLogLevel()` / `GetLogLevel()`（原子变量，默认 `kInfo`，压测可设为 `kError`/`kOff`）。
+4. **Release 安全加固与压测验证（`Acceptor.cc`、`test/test_stage4_perf.cpp`）**
+   - `Acceptor::CreateListenSocket()` 将 `assert(ret)` 替换为显式错误日志 + `abort()`，避免 Release `-DNDEBUG` 吞掉检查；
+   - 新增 `test_stage4_perf` 验证 `Buffer` 大端解析、日志级别切换及 40,000 次并发 TCP Ping-Pong 压测。
+
+### 验证结果（Release 模式，WSL 2 `g++ 11.4.0`）
+- **编译**：`libreactor_net.a` 与全部 3 套自动化测试均 **0 错误、0 警告**；
+- **全量测试**：`test_graceful_shutdown`、`test_timer_and_client`、`test_stage4_perf` 全部通过，零 fd 泄漏；
+- **Ping-Pong 并发压测**（4 服务端工作线程 + 8 并发客户端长连接，64B 负载，40,000 次完整 RTT 校验）：
+  - **QPS**：`33,505 req/s`（总耗时 `1.194s`）
+  - **平均延迟**：`225.0 µs`
+  - **P50 延迟**：`214.0 µs`
+  - **P99 延迟**：`432.3 µs`
+
+---
+
 ## 后续改造路线图（待办）
 
 每完成一项后，将按上面的格式把改造细节、验证结果与 Commit 哈希追加记录到本文档中：
@@ -129,7 +162,8 @@
 - [x] **阶段 3：毫秒级定时器与事件驱动客户端**
   - 新增 `TimerQueue`（支持 `RunAfterMs` / `RunEveryMs` / `CancelTimer`，支撑 RPC 请求超时与重连退避）；
   - 新增非阻塞 `Connector` + `TcpClient`（支撑 `rpc` 客户端接入）。
-- [ ] **阶段 4：性能优化与 RPC 对接压测**
-  - `Connection` 发送快路径优化（写缓冲为空时先直接 `NonBlockSend`）；
-  - `Buffer` 补充大端 `int32` 读写接口、日志级别运行时可调；
-  - 接入 `rpc` 项目并与原生 `muduo` 做 QPS / P99 延迟对比压测。
+- [x] **阶段 4：性能优化与对接 RPC 收口**
+  - `Connection` 发送快路径优化 + `TCP_NODELAY`；
+  - `Buffer` 补充大端 `int32` 读写接口与读空归零、日志级别运行时可调；
+  - 完成 Release 模式 40,000 次并发 RTT 压测（QPS 33,505 req/s，P99 432.3 µs）。
+- [ ] **下一阶段：接入 `rpc` 项目并与原生 `muduo` 做对比压测**

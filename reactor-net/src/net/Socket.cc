@@ -4,6 +4,7 @@
 #include <cerrno>
 #include <fcntl.h>
 #include <netinet/in.h>
+#include <netinet/tcp.h>
 #include <sys/socket.h>
 #include <unistd.h>
 
@@ -150,6 +151,11 @@ void Socket::ReuseAddress() {
 void Socket::NonBlock() {
     int flag = fcntl(_sockfd, F_GETFL, 0);
     fcntl(_sockfd, F_SETFL, flag | O_NONBLOCK);
+}
+
+void Socket::SetTcpNoDelay(bool on) {
+    int val = on ? 1 : 0;
+    setsockopt(_sockfd, IPPROTO_TCP, TCP_NODELAY, &val, sizeof(val));
 }
 
 }  // namespace reactor

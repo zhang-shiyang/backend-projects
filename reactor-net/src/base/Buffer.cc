@@ -1,6 +1,7 @@
 #include "reactor/base/Buffer.h"
 
 #include <algorithm>
+#include <arpa/inet.h>
 #include <cassert>
 #include <cstring>
 
@@ -12,9 +13,13 @@ Buffer::Buffer() : _buffer(kBufferDefaultSize), _reader_idx(0), _writer_idx(0) {
 
 char *Buffer::Begin() { return &*_buffer.begin(); }
 
+const char *Buffer::Begin() const { return &*_buffer.begin(); }
+
 char *Buffer::WritePosition() { return Begin() + _writer_idx; }
 
 char *Buffer::ReadPosition() { return Begin() + _reader_idx; }
+
+const char *Buffer::ReadPosition() const { return Begin() + _reader_idx; }
 
 uint64_t Buffer::TailIdleSize() const { return _buffer.size() - _writer_idx; }
 
@@ -26,6 +31,11 @@ void Buffer::MoveReadOffset(uint64_t len) {
     if (len == 0) return;
     assert(len <= ReadableSize());
     _reader_idx += len;
+    // 读空时立即重置偏移量，减少后续写入时的数据搬移
+    if (_reader_idx == _writer_idx) {
+        _reader_idx = 0;
+        _writer_idx = 0;
+    }
 }
 
 void Buffer::MoveWriteOffset(uint64_t len) {
@@ -74,7 +84,7 @@ void Buffer::WriteBufferAndPush(Buffer &data) {
     MoveWriteOffset(data.ReadableSize());
 }
 
-void Buffer::Read(void *buf, uint64_t len) {
+void Buffer::Read(void *buf, uint64_t len) const {
     assert(len <= ReadableSize());
     std::copy(ReadPosition(), ReadPosition() + len, static_cast<char *>(buf));
 }
@@ -84,7 +94,7 @@ void Buffer::ReadAndPop(void *buf, uint64_t len) {
     MoveReadOffset(len);
 }
 
-std::string Buffer::ReadAsString(uint64_t len) {
+std::string Buffer::ReadAsString(uint64_t len) const {
     assert(len <= ReadableSize());
     std::string str;
     str.resize(len);
@@ -97,6 +107,21 @@ std::string Buffer::ReadAsStringAndPop(uint64_t len) {
     std::string str = ReadAsString(len);
     MoveReadOffset(len);
     return str;
+}
+
+int32_t Buffer::PeekInt32() const {
+    assert(ReadableSize() >= sizeof(int32_t));
+    int32_t be32 = 0;
+    std::memcpy(&be32, ReadPosition(), sizeof(be32));
+    return static_cast<int32_t>(ntohl(static_cast<uint32_t>(be32)));
+}
+
+void Buffer::RetrieveInt32() { MoveReadOffset(sizeof(int32_t)); }
+
+int32_t Buffer::ReadInt32() {
+    int32_t result = PeekInt32();
+    RetrieveInt32();
+    return result;
 }
 
 char *Buffer::FindLF() {

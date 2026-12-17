@@ -29,7 +29,11 @@ int Connection::Fd() const { return _sockfd; }
 
 uint64_t Connection::Id() const { return _conn_id; }
 
+EventLoop *Connection::GetLoop() const { return _loop; }
+
 bool Connection::Connected() const { return (_status.load(std::memory_order_acquire) == CONNECTED); }
+
+void Connection::SetTcpNoDelay(bool on) { _socket.SetTcpNoDelay(on); }
 
 void Connection::SetContext(const Any &context) { _context = context; }
 
@@ -127,9 +131,28 @@ void Connection::ReleaseInLoop() {
     if (_server_closed_callback) _server_closed_callback(guard);
 }
 
-void Connection::SendInLoop(Buffer &buf) {
-    if (_status.load(std::memory_order_acquire) == DISCONNECTED) return;
-    _out_buffer.WriteBufferAndPush(buf);
+void Connection::SendInLoop(const char *data, size_t len) {
+    if (_status.load(std::memory_order_acquire) == DISCONNECTED || len == 0) return;
+
+    size_t remaining = len;
+    const char *cursor = data;
+
+    // 发送快路径：输出缓冲区为空且未开启 EPOLLOUT 时直接尝试一次非阻塞发送，
+    // 省去一次缓冲区拷贝和一次 epoll_wait(EPOLLOUT) 往返
+    if (!_channel.Writable() && _out_buffer.ReadableSize() == 0) {
+        ssize_t nwrote = _socket.NonBlockSend(cursor, remaining);
+        if (nwrote < 0) {
+            Release();
+            return;
+        }
+        remaining -= static_cast<size_t>(nwrote);
+        cursor += nwrote;
+        if (remaining == 0) {
+            return;
+        }
+    }
+
+    _out_buffer.WriteAndPush(cursor, remaining);
     if (!_channel.Writable()) {
         _channel.EnableWrite();
     }
@@ -190,11 +213,17 @@ void Connection::Established() {
 }
 
 void Connection::Send(const char *data, size_t len) {
-    Buffer buf;
-    buf.WriteAndPush(data, len);
+    if (len == 0) return;
+    if (_loop->IsInLoop()) {
+        SendInLoop(data, len);
+        return;
+    }
     ConnectionPtr self = shared_from_this();
-    _loop->RunInLoop([self, buf]() mutable { self->SendInLoop(buf); });
+    std::string payload(data, len);
+    _loop->QueueInLoop([self, payload]() { self->SendInLoop(payload.data(), payload.size()); });
 }
+
+void Connection::Send(const std::string &data) { Send(data.data(), data.size()); }
 
 void Connection::Shutdown() {
     ConnectionPtr self = shared_from_this();

@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <string>
 
 #include "reactor/base/Any.h"
 #include "reactor/base/Buffer.h"
@@ -56,7 +57,7 @@ private:
 
     void EstablishedInLoop();
     void ReleaseInLoop();
-    void SendInLoop(Buffer &buf);
+    void SendInLoop(const char *data, size_t len);
     void ShutdownInLoop();
     void EnableInactiveReleaseInLoop(int sec);
     void CancelInactiveReleaseInLoop();
@@ -70,8 +71,10 @@ public:
 
     int Fd() const;
     uint64_t Id() const;
+    EventLoop *GetLoop() const;
     bool Connected() const;
 
+    void SetTcpNoDelay(bool on);
     void SetContext(const Any &context);
     Any *GetContext();
 
@@ -83,6 +86,7 @@ public:
 
     void Established();
     void Send(const char *data, size_t len);
+    void Send(const std::string &data);
     void Shutdown();
     void Release();
     void EnableInactiveRelease(int sec);

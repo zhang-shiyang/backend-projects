@@ -1,8 +1,8 @@
 #include <atomic>
-#include <cassert>
 #include <chrono>
 #include <condition_variable>
 #include <cstdio>
+#include <cstdlib>
 #include <dirent.h>
 #include <mutex>
 #include <string>
@@ -10,11 +10,19 @@
 
 #include "reactor/net/Server.h"
 
+#define CHECK(cond)                                                                         \
+    do {                                                                                    \
+        if (!(cond)) {                                                                      \
+            fprintf(stderr, "CHECK FAILED at %s:%d: %s\n", __FILE__, __LINE__, #cond);      \
+            abort();                                                                        \
+        }                                                                                   \
+    } while (0)
+
 namespace {
 
 int CountOpenFds() {
     DIR *dir = opendir("/proc/self/fd");
-    assert(dir != nullptr);
+    CHECK(dir != nullptr);
     int count = 0;
     while (struct dirent *ent = readdir(dir)) {
         if (ent->d_name[0] == '.') continue;
@@ -62,23 +70,23 @@ void TestTimerQueue() {
         {
             std::unique_lock<std::mutex> lock(mtx);
             bool ok = cv.wait_for(lock, std::chrono::milliseconds(500), [&]() { return once_fired; });
-            assert(ok);
+            CHECK(ok);
         }
         auto elapsed_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
                               std::chrono::steady_clock::now() - start)
                               .count();
         printf("[TestTimerQueue] once_fired elapsed=%lld ms\n", static_cast<long long>(elapsed_ms));
-        assert(elapsed_ms >= 60 && elapsed_ms < 400);
+        CHECK(elapsed_ms >= 60 && elapsed_ms < 400);
 
         // 等待足够时间，确认被取消的定时器和自取消的周期定时器不再触发
         std::this_thread::sleep_for(std::chrono::milliseconds(220));
-        assert(!canceled_fired.load());
+        CHECK(!canceled_fired.load());
         printf("[TestTimerQueue] repeat_count=%d (expected 3)\n", repeat_count.load());
-        assert(repeat_count.load() == 3);
+        CHECK(repeat_count.load() == 3);
     }
     int fd_after = CountOpenFds();
     printf("[TestTimerQueue] fd_before=%d fd_after=%d\n", fd_before, fd_after);
-    assert(fd_before == fd_after);
+    CHECK(fd_before == fd_after);
 }
 
 void TestTcpClientConnectAndEcho() {
@@ -121,7 +129,7 @@ void TestTcpClientConnectAndEcho() {
                 std::unique_lock<std::mutex> lock(mtx);
                 bool ok = cv.wait_for(lock, std::chrono::seconds(2),
                                       [&]() { return received == "hello-from-tcpclient"; });
-                assert(ok);
+                CHECK(ok);
             }
             printf("[TestTcpClientEcho] received=[%s]\n", received.c_str());
             client.Disconnect();
@@ -133,7 +141,7 @@ void TestTcpClientConnectAndEcho() {
     }
     int fd_after = CountOpenFds();
     printf("[TestTcpClientEcho] fd_before=%d fd_after=%d\n", fd_before, fd_after);
-    assert(fd_before == fd_after);
+    CHECK(fd_before == fd_after);
 }
 
 void TestTcpClientRetryBeforeServerStarts() {
@@ -179,7 +187,7 @@ void TestTcpClientRetryBeforeServerStarts() {
             std::unique_lock<std::mutex> lock(mtx);
             bool ok = cv.wait_for(lock, std::chrono::seconds(3),
                                   [&]() { return received == "retry-ok"; });
-            assert(ok);
+            CHECK(ok);
         }
         printf("[TestTcpClientRetry] received=[%s]\n", received.c_str());
 
@@ -190,7 +198,7 @@ void TestTcpClientRetryBeforeServerStarts() {
     }
     int fd_after = CountOpenFds();
     printf("[TestTcpClientRetry] fd_before=%d fd_after=%d\n", fd_before, fd_after);
-    assert(fd_before == fd_after);
+    CHECK(fd_before == fd_after);
 }
 
 }  // namespace

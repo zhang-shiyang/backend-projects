@@ -1,6 +1,6 @@
-#include <cassert>
 #include <chrono>
 #include <cstdio>
+#include <cstdlib>
 #include <dirent.h>
 #include <string>
 #include <thread>
@@ -8,11 +8,19 @@
 
 #include "reactor/net/Server.h"
 
+#define CHECK(cond)                                                                         \
+    do {                                                                                    \
+        if (!(cond)) {                                                                      \
+            fprintf(stderr, "CHECK FAILED at %s:%d: %s\n", __FILE__, __LINE__, #cond);      \
+            abort();                                                                        \
+        }                                                                                   \
+    } while (0)
+
 namespace {
 
 int CountOpenFds() {
     DIR *dir = opendir("/proc/self/fd");
-    assert(dir != nullptr);
+    CHECK(dir != nullptr);
     int count = 0;
     while (struct dirent *ent = readdir(dir)) {
         if (ent->d_name[0] == '.') continue;
@@ -27,7 +35,7 @@ void TestLoopThreadLifecycleAndFdLeak() {
     for (int i = 0; i < 20; ++i) {
         reactor::LoopThread lt;
         reactor::EventLoop *loop = lt.GetLoop();
-        assert(loop != nullptr);
+        CHECK(loop != nullptr);
 
         bool ran = false;
         std::mutex mtx;
@@ -47,7 +55,7 @@ void TestLoopThreadLifecycleAndFdLeak() {
     }
     int fd_after = CountOpenFds();
     printf("[TestLoopThread] fd_before=%d fd_after=%d\n", fd_before, fd_after);
-    assert(fd_before == fd_after);
+    CHECK(fd_before == fd_after);
 }
 
 void TestTcpServerGracefulShutdown() {
@@ -66,13 +74,13 @@ void TestTcpServerGracefulShutdown() {
 
         // 发起一次真实 TCP 收发
         reactor::Socket cli;
-        assert(cli.CreateClient(18901, "127.0.0.1"));
+        CHECK(cli.CreateClient(18901, "127.0.0.1"));
         const std::string msg = "graceful-shutdown-test";
-        assert(cli.Send(msg.data(), msg.size()) == static_cast<ssize_t>(msg.size()));
+        CHECK(cli.Send(msg.data(), msg.size()) == static_cast<ssize_t>(msg.size()));
         char buf[64] = {0};
         ssize_t n = cli.Recv(buf, sizeof(buf) - 1);
-        assert(n == static_cast<ssize_t>(msg.size()));
-        assert(std::string(buf, static_cast<size_t>(n)) == msg);
+        CHECK(n == static_cast<ssize_t>(msg.size()));
+        CHECK(std::string(buf, static_cast<size_t>(n)) == msg);
         cli.Close();
 
         std::this_thread::sleep_for(std::chrono::milliseconds(50));
@@ -81,7 +89,7 @@ void TestTcpServerGracefulShutdown() {
     }
     int fd_after = CountOpenFds();
     printf("[TestTcpServer] fd_before=%d fd_after=%d\n", fd_before, fd_after);
-    assert(fd_before == fd_after);
+    CHECK(fd_before == fd_after);
 }
 
 }  // namespace

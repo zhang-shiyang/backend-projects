@@ -18,8 +18,10 @@ public:
     Buffer();
 
     char *Begin();
+    const char *Begin() const;
     char *WritePosition();
     char *ReadPosition();
+    const char *ReadPosition() const;
 
     uint64_t TailIdleSize() const;
     uint64_t HeadIdleSize() const;
@@ -38,10 +40,15 @@ public:
     void WriteBufferAndPush(Buffer &data);
 
     // 读取数据
-    void Read(void *buf, uint64_t len);
+    void Read(void *buf, uint64_t len) const;
     void ReadAndPop(void *buf, uint64_t len);
-    std::string ReadAsString(uint64_t len);
+    std::string ReadAsString(uint64_t len) const;
     std::string ReadAsStringAndPop(uint64_t len);
+
+    // 网络字节序（大端）整数读取，便于 LV / RPC 协议解析
+    int32_t PeekInt32() const;
+    void RetrieveInt32();
+    int32_t ReadInt32();
 
     char *FindLF();
     std::string GetLine();
