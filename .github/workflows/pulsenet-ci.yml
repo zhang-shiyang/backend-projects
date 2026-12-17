@@ -1,0 +1,48 @@
+name: PulseNet CI
+
+on:
+  push:
+    branches: [ master, main ]
+    paths:
+      - 'pulsenet/**'
+      - '.github/workflows/pulsenet-ci.yml'
+  pull_request:
+    branches: [ master, main ]
+    paths:
+      - 'pulsenet/**'
+      - '.github/workflows/pulsenet-ci.yml'
+  workflow_dispatch:
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure CMake (Release)
+        run: cmake -S pulsenet -B pulsenet/build -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build PulseNet & Tests
+        run: cmake --build pulsenet/build -j
+
+      - name: Run Graceful Shutdown & FD Leak Tests
+        run: ./pulsenet/build/test_graceful_shutdown
+
+      - name: Run Millisecond TimerQueue & TcpClient Retry Tests
+        run: ./pulsenet/build/test_timer_and_client
+
+      - name: Run Buffer Int32, LogLevel & Ping-Pong Benchmark Tests
+        run: ./pulsenet/build/test_stage4_perf
+
+      - name: Run readv, EMFILE & Backpressure Tests
+        run: ./pulsenet/build/test_muduo_features
+
+      - name: Run Lock-free Metrics & Graceful Drain Tests
+        run: ./pulsenet/build/test_metrics_and_drain
+
+      - name: Run SO_REUSEPORT Multi-Acceptor & CPU Affinity Tests
+        run: ./pulsenet/build/test_multi_acceptor
+
+      - name: Run Double-Buffered AsyncLogger Tests
+        run: ./pulsenet/build/test_async_logger
