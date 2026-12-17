@@ -72,10 +72,14 @@ bool Socket::Connect(const std::string &ip, uint16_t port) {
     return true;
 }
 
-int Socket::Accept() {
+int Socket::Accept(int *saved_errno) {
     int newfd = accept4(_sockfd, nullptr, nullptr, SOCK_NONBLOCK | SOCK_CLOEXEC);
     if (newfd < 0) {
-        if (errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR) {
+        int err = errno;
+        if (saved_errno != nullptr) {
+            *saved_errno = err;
+        }
+        if (err != EAGAIN && err != EWOULDBLOCK && err != EINTR && err != EMFILE) {
             REACTOR_ERR_LOG("SOCKET ACCEPT FAILED!");
         }
         return -1;

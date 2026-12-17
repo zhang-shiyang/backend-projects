@@ -3,7 +3,9 @@
 #include <algorithm>
 #include <arpa/inet.h>
 #include <cassert>
+#include <cerrno>
 #include <cstring>
+#include <sys/uio.h>
 
 #include "reactor/base/Log.h"
 
@@ -140,6 +142,33 @@ std::string Buffer::GetLineAndPop() {
     std::string str = GetLine();
     MoveReadOffset(str.size());
     return str;
+}
+
+ssize_t Buffer::ReadFd(int fd, int *saved_errno) {
+    char extrabuf[65536];
+    struct iovec vec[2];
+    const uint64_t writable = TailIdleSize();
+    vec[0].iov_base = WritePosition();
+    vec[0].iov_len = static_cast<size_t>(writable);
+    vec[1].iov_base = extrabuf;
+    vec[1].iov_len = sizeof(extrabuf);
+
+    // 若缓冲区末尾已有 >= 64KB 空间则只用 vec[0]，否则联合栈缓冲做分散读
+    const int iovcnt = (writable < sizeof(extrabuf)) ? 2 : 1;
+    const ssize_t n = readv(fd, vec, iovcnt);
+    if (n < 0) {
+        if (saved_errno != nullptr) {
+            *saved_errno = errno;
+        }
+        return -1;
+    }
+    if (static_cast<uint64_t>(n) <= writable) {
+        MoveWriteOffset(static_cast<uint64_t>(n));
+    } else {
+        MoveWriteOffset(writable);
+        WriteAndPush(extrabuf, static_cast<uint64_t>(n) - writable);
+    }
+    return n;
 }
 
 void Buffer::Clear() {

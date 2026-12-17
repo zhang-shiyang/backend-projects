@@ -24,7 +24,8 @@ TcpServer::TcpServer(int port)
       _timeout(0),
       _enable_inactive_release(false),
       _acceptor(&_baseloop, port),
-      _pool(&_baseloop) {
+      _pool(&_baseloop),
+      _high_water_mark(Connection::kDefaultHighWaterMark) {
     _acceptor.SetAcceptCallback(std::bind(&TcpServer::NewConnection, this, std::placeholders::_1));
     _acceptor.Listen();
 }
@@ -54,6 +55,10 @@ void TcpServer::NewConnection(int fd) {
     conn->SetClosedCallback(_closed_callback);
     conn->SetConnectedCallback(_connected_callback);
     conn->SetAnyEventCallback(_event_callback);
+    conn->SetWriteCompleteCallback(_write_complete_callback);
+    if (_high_water_mark_callback) {
+        conn->SetHighWaterMarkCallback(_high_water_mark_callback, _high_water_mark);
+    }
     conn->SetSrvClosedCallback(
         std::bind(&TcpServer::RemoveConnection, this, std::placeholders::_1));
     if (_enable_inactive_release) conn->EnableInactiveRelease(_timeout);
@@ -82,6 +87,15 @@ void TcpServer::SetMessageCallback(const MessageCallback &cb) { _message_callbac
 void TcpServer::SetClosedCallback(const ClosedCallback &cb) { _closed_callback = cb; }
 
 void TcpServer::SetAnyEventCallback(const AnyEventCallback &cb) { _event_callback = cb; }
+
+void TcpServer::SetWriteCompleteCallback(const WriteCompleteCallback &cb) {
+    _write_complete_callback = cb;
+}
+
+void TcpServer::SetHighWaterMarkCallback(const HighWaterMarkCallback &cb, size_t high_water_mark) {
+    _high_water_mark_callback = cb;
+    _high_water_mark = high_water_mark;
+}
 
 void TcpServer::EnableInactiveRelease(int timeout) {
     _timeout = timeout;

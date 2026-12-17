@@ -17,6 +17,8 @@ public:
     using MessageCallback = std::function<void(const ConnectionPtr &, Buffer *)>;
     using ClosedCallback = std::function<void(const ConnectionPtr &)>;
     using AnyEventCallback = std::function<void(const ConnectionPtr &)>;
+    using WriteCompleteCallback = Connection::WriteCompleteCallback;
+    using HighWaterMarkCallback = Connection::HighWaterMarkCallback;
     using Functor = std::function<void()>;
 
 private:
@@ -34,6 +36,9 @@ private:
     MessageCallback _message_callback;
     ClosedCallback _closed_callback;
     AnyEventCallback _event_callback;
+    WriteCompleteCallback _write_complete_callback;
+    HighWaterMarkCallback _high_water_mark_callback;
+    size_t _high_water_mark;
 
 private:
     void RunAfterInLoop(const Functor &task, int delay);
@@ -55,6 +60,9 @@ public:
     void SetMessageCallback(const MessageCallback &cb);
     void SetClosedCallback(const ClosedCallback &cb);
     void SetAnyEventCallback(const AnyEventCallback &cb);
+    void SetWriteCompleteCallback(const WriteCompleteCallback &cb);
+    void SetHighWaterMarkCallback(const HighWaterMarkCallback &cb,
+                                  size_t high_water_mark = Connection::kDefaultHighWaterMark);
     void EnableInactiveRelease(int timeout);
 
     void RunAfter(const Functor &task, int delay);

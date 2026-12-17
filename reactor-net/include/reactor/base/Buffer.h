@@ -54,6 +54,9 @@ public:
     std::string GetLine();
     std::string GetLineAndPop();
 
+    // 使用 readv 分散读直接从 fd 读入缓冲区（小包零二次拷贝，大包借用栈上临时缓冲）
+    ssize_t ReadFd(int fd, int *saved_errno = nullptr);
+
     void Clear();
 };
 

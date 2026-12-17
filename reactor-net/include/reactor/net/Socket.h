@@ -24,7 +24,7 @@ public:
     bool Bind(const std::string &ip, uint16_t port);
     bool Listen(int backlog = kMaxListen);
     bool Connect(const std::string &ip, uint16_t port);
-    int Accept();
+    int Accept(int *saved_errno = nullptr);
 
     ssize_t Recv(void *buf, size_t len, int flag = 0);
     ssize_t NonBlockRecv(void *buf, size_t len);

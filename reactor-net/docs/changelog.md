@@ -151,6 +151,25 @@
 
 ---
 
+## 阶段 5：补齐 Muduo 核心工程特性（`readv` 分散读、`EMFILE` 防忙等、高水位背压）
+
+- **为什么改**：
+  1. 原 `Connection::HandleRead` 每次先读入栈上 64KB 数组再拷贝进 `_in_buffer`，小包多了一次内存拷贝；
+  2. 原 `Acceptor` 在进程 fd 耗尽（`EMFILE`）时，`epoll` LT 模式会反复触发可读事件把主线程 CPU 打满 100%；
+  3. 原 `Connection::_out_buffer` 缺少背压控制，遇到慢消费者时输出缓冲区会无限扩张导致 OOM。
+
+### 具体改动清单
+1. **`Buffer::ReadFd` 分散读（`Buffer.h/.cc`、`Connection.cc`）**
+   - 使用 `readv` 将 `_in_buffer` 尾部空闲空间与 64KB 栈上 `extrabuf` 联合读取：普通小包直接零二次拷贝落入 `_in_buffer`，大包溢出部分再追加扩容。
+2. **`Acceptor` 预留 `_idle_fd` 优雅处理 `EMFILE`（`Acceptor.h/.cc`、`Socket.h/.cc`）**
+   - 构造时打开 `/dev/null` 占位 fd（析构时关闭）；`accept4` 遇到 `EMFILE` 时先关闭 `_idle_fd` 腾出名额，将全连接队列中的连接接出并立刻关闭，再重新打开 `_idle_fd`，防止 LT 模式忙等。
+3. **`Connection` & `TcpServer` 背压与写完成回调（`Connection.h/.cc`、`TcpServer.h/.cc`）**
+   - 新增 `HighWaterMarkCallback`（默认 64MB，仅在跨越阈值瞬间触发一次）和 `WriteCompleteCallback`（输出缓冲发空后异步通知业务继续生产）。
+4. **自动化测试（`test/test_muduo_features.cpp`、`CMakeLists.txt`）**
+   - 验证 8KB `readv` 分散读、4MB 慢消费触发 `HighWaterMark`（`hits=1`）→ 消费完毕触发 `WriteComplete`（`hits=1`）以及含 `_idle_fd` 在内的全链路零 fd 泄漏（`fd_before=4 fd_after=4`）。
+
+---
+
 ## 后续改造路线图（待办）
 
 每完成一项后，将按上面的格式把改造细节、验证结果与 Commit 哈希追加记录到本文档中：

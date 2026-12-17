@@ -61,7 +61,7 @@ flowchart TD
 | 模块 | 类比角色 | 核心职责 | 源码位置 |
 |---|---|---|---|
 | **`TcpServer`** | 店长 / 总控 | 整家店的总负责人。拉起迎宾（`Acceptor`）和服务员团队（`LoopThreadPool`），维护所有在线连接表 `_conns`，把上层注册的回调统一分发给新连接 | `include/reactor/net/TcpServer.h` / `src/net/TcpServer.cc` |
-| **`Acceptor`** | 门口迎宾员 | 只管守在监听端口上 `accept` 新客人，拿到新 `fd` 就立刻交给 `TcpServer`，自己继续迎下一个 | `include/reactor/net/Acceptor.h` / `src/net/Acceptor.cc` |
+| **`Acceptor`** | 门口迎宾员 | 只管守在监听端口上 `accept4` 非阻塞接入新客人，拿到新 `fd` 就立刻交给 `TcpServer`；预留 `_idle_fd` 防止 `EMFILE` 导致 epoll LT 死循环 | `include/reactor/net/Acceptor.h` / `src/net/Acceptor.cc` |
 
 ### 2. 多线程与事件循环层（并发引擎）
 

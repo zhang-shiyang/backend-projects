@@ -60,4 +60,7 @@ if(REACTOR_BUILD_TESTS)
 
     add_executable(bench_reactor test/bench_reactor.cpp)
     target_link_libraries(bench_reactor PRIVATE reactor_net)
+
+    add_executable(test_muduo_features test/test_muduo_features.cpp)
+    target_link_libraries(test_muduo_features PRIVATE reactor_net)
 endif()

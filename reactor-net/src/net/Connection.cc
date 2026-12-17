@@ -1,12 +1,15 @@
 #include "reactor/net/Connection.h"
 
 #include <cassert>
+#include <cerrno>
 #include <utility>
 
 #include "reactor/base/Log.h"
 #include "reactor/net/EventLoop.h"
 
 namespace reactor {
+
+constexpr size_t Connection::kDefaultHighWaterMark;
 
 Connection::Connection(EventLoop *loop, uint64_t conn_id, int sockfd)
     : _conn_id(conn_id),
@@ -15,7 +18,8 @@ Connection::Connection(EventLoop *loop, uint64_t conn_id, int sockfd)
       _loop(loop),
       _status(CONNECTING),
       _socket(_sockfd),
-      _channel(loop, _sockfd) {
+      _channel(loop, _sockfd),
+      _high_water_mark(kDefaultHighWaterMark) {
     _channel.SetCloseCallback(std::bind(&Connection::HandleClose, this));
     _channel.SetEventCallback(std::bind(&Connection::HandleEvent, this));
     _channel.SetReadCallback(std::bind(&Connection::HandleRead, this));
@@ -47,18 +51,32 @@ void Connection::SetClosedCallback(const ClosedCallback &cb) { _closed_callback 
 
 void Connection::SetAnyEventCallback(const AnyEventCallback &cb) { _event_callback = cb; }
 
+void Connection::SetWriteCompleteCallback(const WriteCompleteCallback &cb) {
+    _write_complete_callback = cb;
+}
+
+void Connection::SetHighWaterMarkCallback(const HighWaterMarkCallback &cb, size_t high_water_mark) {
+    _high_water_mark_callback = cb;
+    _high_water_mark = high_water_mark;
+}
+
 void Connection::SetSrvClosedCallback(const ClosedCallback &cb) { _server_closed_callback = cb; }
 
 void Connection::HandleRead() {
     ConnectionPtr guard = shared_from_this();
-    char buf[65536];
-    ssize_t ret = _socket.NonBlockRecv(buf, 65535);
-    if (ret < 0) {
+    int saved_errno = 0;
+    ssize_t ret = _in_buffer.ReadFd(_sockfd, &saved_errno);
+    if (ret == 0) {
+        // 对端正常关闭（FIN）
         ShutdownInLoop();
         return;
     }
-    if (ret > 0) {
-        _in_buffer.WriteAndPush(buf, static_cast<uint64_t>(ret));
+    if (ret < 0) {
+        if (saved_errno == EAGAIN || saved_errno == EWOULDBLOCK || saved_errno == EINTR) {
+            return;
+        }
+        ShutdownInLoop();
+        return;
     }
     if (_in_buffer.ReadableSize() > 0 && _message_callback) {
         _message_callback(guard, &_in_buffer);
@@ -80,6 +98,10 @@ void Connection::HandleWrite() {
     }
     if (_out_buffer.ReadableSize() == 0) {
         _channel.DisableWrite();
+        if (_write_complete_callback) {
+            auto cb = _write_complete_callback;
+            _loop->QueueInLoop([guard, cb]() { cb(guard); });
+        }
         if (_status.load(std::memory_order_acquire) == DISCONNECTING) {
             Release();
             return;
@@ -148,8 +170,22 @@ void Connection::SendInLoop(const char *data, size_t len) {
         remaining -= static_cast<size_t>(nwrote);
         cursor += nwrote;
         if (remaining == 0) {
+            if (_write_complete_callback) {
+                ConnectionPtr guard = shared_from_this();
+                auto cb = _write_complete_callback;
+                _loop->QueueInLoop([guard, cb]() { cb(guard); });
+            }
             return;
         }
+    }
+
+    size_t old_len = static_cast<size_t>(_out_buffer.ReadableSize());
+    if (old_len < _high_water_mark && old_len + remaining >= _high_water_mark &&
+        _high_water_mark_callback) {
+        ConnectionPtr guard = shared_from_this();
+        size_t new_len = old_len + remaining;
+        auto cb = _high_water_mark_callback;
+        _loop->QueueInLoop([guard, cb, new_len]() { cb(guard, new_len); });
     }
 
     _out_buffer.WriteAndPush(cursor, remaining);

@@ -17,6 +17,7 @@ private:
     Socket _socket;
     EventLoop *_loop;
     Channel _channel;
+    int _idle_fd;  // 预留占位 fd，用于 EMFILE（fd 耗尽）时优雅接收并关闭，避免 epoll LT 忙等
     AcceptCallback _accept_callback;
 
 private:
