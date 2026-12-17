@@ -12,7 +12,7 @@
 #include "rpc/client/topic_subscriber.hpp"
 #include "rpc/common/typed_rpc.hpp"
 #include "rpc/protocol/dispatcher.hpp"
-#include "rpc/transport/muduo_transport.hpp"
+#include "rpc/transport/default_transport.hpp"
 
 namespace rpc
 {

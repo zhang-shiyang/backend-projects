@@ -13,7 +13,11 @@
 #include <unistd.h>
 #include <vector>
 
+#ifdef RPC_USE_PULSENET
+#include "pulsenet/base/Log.h"
+#else
 #include <muduo/base/Logging.h>
+#endif
 
 #include "rpc/client/clients.hpp"
 #include "rpc/server/servers.hpp"
@@ -22,7 +26,11 @@ using Clock = std::chrono::steady_clock;
 
 int main(int argc, char *argv[])
 {
+#ifdef RPC_USE_PULSENET
+    pulsenet::SetLogLevel(pulsenet::LogLevel::kError);
+#else
     muduo::Logger::setLogLevel(muduo::Logger::ERROR);
+#endif
 
     int client_threads = (argc > 1) ? std::atoi(argv[1]) : 4;
     int reqs_per_thread = (argc > 2) ? std::atoi(argv[2]) : 2500;
@@ -124,7 +132,7 @@ int main(int argc, char *argv[])
     double avg_ms = all_lats.empty() ? 0.0 : (sum_us / static_cast<double>(all_lats.size())) / 1000.0;
 
     std::cout << std::fixed << std::setprecision(2);
-    std::cout << "=== RPC Benchmark Report ===" << std::endl;
+    std::cout << "=== RPC Benchmark Report [" << rpc::activeTransportName() << "] ===" << std::endl;
     std::cout << "Config      : client_threads=" << client_threads
               << ", reqs/thread=" << reqs_per_thread
               << ", server_io_threads=" << io_threads

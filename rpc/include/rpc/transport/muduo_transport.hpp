@@ -220,7 +220,7 @@ namespace rpc
         std::unordered_map<muduo::net::TcpConnectionPtr, BaseConnection::ptr> _conns;
     };
 
-    class ServerFactory
+    class MuduoServerFactory
     {
     public:
         template <typename... Args>
@@ -377,7 +377,7 @@ namespace rpc
         muduo::net::TcpClient _client;
     };
 
-    class ClientFactory
+    class MuduoClientFactory
     {
     public:
         template <typename... Args>

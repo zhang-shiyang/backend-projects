@@ -2,7 +2,7 @@
 
 一个基于 C++11 的轻量级 RPC 框架，内置 **远程过程调用（同步 / Future 异步 / 回调异步）**、**服务注册与发现（轮询负载均衡 + 上下线实时推送）** 与 **发布订阅（Pub/Sub）** 三大核心能力。
 
-底层通过抽象传输层（`transport.hpp`）解耦网络库，当前默认基于 `Muduo` + `JsonCpp`，在 Linux / WSL 2 下使用 `CMake` + `g++` 统一构建，后续可平滑切换至自研 `reactor-net`。
+底层通过抽象传输层（`transport.hpp`）完全解耦网络库，支持 **自研 `PulseNet`（默认）** 与 **原生 `Muduo`** 双网络后端一键切换与对比压测（`-DRPC_TRANSPORT=pulsenet|muduo`），在 Linux / WSL 2 下使用 `CMake` + `g++` 统一构建。
 
 > 文档导航：[架构与流程图](docs/architecture.md) · [核心 Bug 复盘](docs/bugfix-log.md) · [改造留痕与路线图](docs/changelog.md)
 
@@ -19,7 +19,7 @@ rpc/
 ├── include/rpc/                 # 核心头文件库（rpc_core）
 │   ├── common/                  # 基础工具：logger.hpp / utils.hpp / thread_pool.hpp / typed_rpc.hpp
 │   ├── protocol/                # 协议层：protocol_types.hpp / message.hpp / lv_codec.hpp / dispatcher.hpp
-│   ├── transport/               # 传输层：transport.hpp (抽象接口) / muduo_transport.hpp (Muduo 实现)
+│   ├── transport/               # 传输层：transport.hpp / default_transport.hpp / pulsenet_transport.hpp / muduo_transport.hpp
 │   ├── server/                  # 服务端：service_router.hpp / registry_service.hpp / topic_broker.hpp / servers.hpp
 │   └── client/                  # 客户端：call_manager.hpp / rpc_invoker.hpp / service_discovery.hpp / topic_subscriber.hpp / clients.hpp
 ├── examples/                    # 三套端到端运行示例
@@ -35,11 +35,17 @@ rpc/
 
 ## 编译和运行
 
-在 Linux / WSL 2 环境下确保已安装 `g++`、`cmake`、`libjsoncpp-dev` 与 `muduo`（默认查找 `/usr/local`，也可用 `-DMUDUO_ROOT=<path>` 指定）：
+在 Linux / WSL 2 环境下使用 CMake 统一构建（同级存在 `../pulsenet/` 时默认使用自研 `PulseNet`，无需外部 Muduo；也可传 `-DRPC_TRANSPORT=muduo` 切换为 Muduo）：
 
 ```bash
-cmake -S . -B build
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build -j
+```
+
+若本机同时安装了 Muduo，构建产物还会同时包含 `rpc_bench_pulsenet` 与 `rpc_bench_muduo`，可直接跑双后端同口径对比压测：
+```bash
+./build/rpc_bench_muduo 8 2500 4 4
+./build/rpc_bench_pulsenet 8 2500 4 4
 ```
 
 构建产物位于 `build/` 目录，包含三套可直接联调的示例：

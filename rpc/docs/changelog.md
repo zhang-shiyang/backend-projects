@@ -172,10 +172,45 @@
 
 ---
 
-## 后续改造路线图（待办）
+## 阶段 5：接入自研 `PulseNet` 网络库，实现 `PulseNet / Muduo` 双后端切换与同口径对比压测
 
-- [x] **阶段 2：RPC 核心健壮性与并发升级**（已完成并验证）
-- [x] **阶段 3：强类型 C++11 模板封装、单元测试与性能压测**（已完成并验证）
-- [x] **阶段 4：基于 RPC 落地分布式配置中心（Mini-Nacos）**（已完成并验证）
-- [ ] **阶段 5（可选）：底层传输层接入自研 `reactor-net`**
-  - 待 `reactor-net` 补齐 `TcpClient` 与优雅退出后，作为第二传输后端接入 `include/rpc/transport/`，与原生 `Muduo` 做双后端 QPS / P99 延迟对比压测。
+- **为什么改**：阶段 1 在 `transport/transport.hpp` 中预留了网络库抽象层，但此前只有 `Muduo` 单一实现。现在自研 Reactor 网络库 `PulseNet`（`../pulsenet/`）已全面升级就绪，将其作为第二传输后端接入 `rpc`，一方面摆脱对外部 `Muduo` 的强依赖，另一方面用实测数据验证自研抽象层与自研网络库的真实性能。
+
+### 具体改动清单
+
+1. **新增 `PulseNet` 传输层适配器（`include/rpc/transport/pulsenet_transport.hpp`）**
+   - 实现 `PulseNetBuffer`、`PulseNetConnection`、`PulseNetServer`、`PulseNetClient` 及对应工厂（`PulseNetServerFactory` / `PulseNetClientFactory`）；
+   - 开启 `SetTcpNoDelay(true)` 降低 RPC 往返延迟；`PulseNetClient` 成员顺序保证 `_client` 先于 `_loopthread` 安全析构，并支持毫秒级建连超时。
+
+2. **统一双后端切换入口（`include/rpc/transport/default_transport.hpp`）**
+   - 通过编译期宏 `RPC_USE_PULSENET` 在 `PulseNet` 与 `Muduo` 之间零侵入切换；
+   - `servers.hpp` 与 `clients.hpp` 仅修改 1 行 `#include`，**上层 RPC 路由、注册中心、Pub/Sub 与分布式配置中心代码零修改**。
+
+3. **CMake 双后端构建与对比压测支持（`CMakeLists.txt`、`benchmarks/rpc_bench.cpp`）**
+   - 自动探测同级 `../pulsenet/`，默认使用 `PulseNet`（也可通过 `-DRPC_TRANSPORT=muduo` 切回 Muduo）；
+   - 同时产出 `rpc_bench_pulsenet` 与 `rpc_bench_muduo` 两个压测程序，便于同机同参对比。
+
+### 验证与双后端对比压测结果（WSL 2 `Ubuntu-22.04`，Release 构建）
+
+- **全量测试（`PulseNet` 后端，`-Wall -Wextra` 0 错误 0 警告）**：
+  - `phase2_test`（4/4 通过：负载均衡、150ms 超时、业务线程池、强杀断连唤醒、多节点故障转移）
+  - `phase3_test`（2/2 通过：LV 畸形包防御、强类型 C++11 RPC）
+  - `config_center_test`（3/3 通过：CRUD/CAS/热推送、本地缓存降级/重启持久化恢复、多节点故障转移）
+- **Muduo vs PulseNet 同口径对比压测（全部 0 失败）**：
+
+| 并发配置（客户端线程 × 请求数 / IO / Worker） | 传输后端 | 总请求 / 成功 | 耗时 | 吞吐量 (QPS) | 平均延迟 | P50 | P95 | P99 |
+|---|---|---|---|---|---|---|---|---|
+| `4 × 2500`（IO=2, Worker=4） | **Muduo** | 10,000 / 10,000 | 0.85 s | 11,718.96 QPS | 0.32 ms | 0.31 ms | 0.41 ms | 0.52 ms |
+| `4 × 2500`（IO=2, Worker=4） | **PulseNet** | 10,000 / 10,000 | 0.82 s | **12,248.52 QPS (+4.5%)** | 0.32 ms | **0.30 ms** | 0.42 ms | 0.53 ms |
+| `8 × 2500`（IO=4, Worker=4） | **Muduo** | 20,000 / 20,000 | 1.19 s | 16,856.98 QPS | 0.45 ms | 0.41 ms | 0.63 ms | 1.52 ms |
+| `8 × 2500`（IO=4, Worker=4） | **PulseNet** | 20,000 / 20,000 | 1.14 s | **17,592.24 QPS (+4.4%)** | **0.44 ms** | 0.41 ms | **0.61 ms** | **1.48 ms** |
+
+---
+
+## 全部阶段总览
+
+- [x] **阶段 1**：目录重构、命名规范化、CMake 工程化与 7 类基础 Bug 修复（`aba213d`）
+- [x] **阶段 2**：RPC 核心健壮性与并发升级（超时、断连清理、业务线程池、多策略负载均衡与重试）（`bcfe641`）
+- [x] **阶段 3**：强类型 C++11 模板封装、协议单测与多线程压测基准（`bcfe641`）
+- [x] **阶段 4**：分布式配置中心（Mini-Nacos）+ Web 可视化控制台 + 实时业务热生效沙盒（`2689669`）
+- [x] **阶段 5**：无缝接入自研 `PulseNet` 网络库，实现 `PulseNet / Muduo` 双后端切换与对比压测（已完成并验证）

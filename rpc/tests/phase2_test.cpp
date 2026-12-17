@@ -1,6 +1,6 @@
-#include <cassert>
 #include <chrono>
 #include <csignal>
+#include <cstdlib>
 #include <iostream>
 #include <set>
 #include <sys/wait.h>
@@ -11,12 +11,22 @@
 #include "rpc/client/clients.hpp"
 #include "rpc/server/servers.hpp"
 
+#define CHECK(cond)                                                                              \
+    do                                                                                           \
+    {                                                                                            \
+        if (!(cond))                                                                             \
+        {                                                                                        \
+            std::cerr << "CHECK FAILED at " << __FILE__ << ":" << __LINE__ << ": " #cond << "\n"; \
+            std::exit(1);                                                                        \
+        }                                                                                        \
+    } while (0)
+
 using Clock = std::chrono::steady_clock;
 
 static pid_t spawnServerProcess(std::function<void()> fn)
 {
     pid_t pid = fork();
-    assert(pid >= 0);
+    CHECK(pid >= 0);
     if (pid == 0)
     {
         fn();
@@ -46,8 +56,8 @@ static void testLoadBalancers()
     // RoundRobin
     rpc::client::HostPool rr_pool(hosts, rpc::client::LoadBalanceStrategy::ROUND_ROBIN);
     rpc::Address h1, h2, h3, h4;
-    assert(rr_pool.chooseHost(h1) && rr_pool.chooseHost(h2) && rr_pool.chooseHost(h3) && rr_pool.chooseHost(h4));
-    assert(h1 == hosts[0] && h2 == hosts[1] && h3 == hosts[2] && h4 == hosts[0]);
+    CHECK(rr_pool.chooseHost(h1) && rr_pool.chooseHost(h2) && rr_pool.chooseHost(h3) && rr_pool.chooseHost(h4));
+    CHECK(h1 == hosts[0] && h2 == hosts[1] && h3 == hosts[2] && h4 == hosts[0]);
 
     // Random
     rpc::client::HostPool rand_pool(hosts, rpc::client::LoadBalanceStrategy::RANDOM);
@@ -55,20 +65,20 @@ static void testLoadBalancers()
     for (int i = 0; i < 30; ++i)
     {
         rpc::Address h;
-        assert(rand_pool.chooseHost(h));
+        CHECK(rand_pool.chooseHost(h));
         seen_ports.insert(h.second);
     }
-    assert(seen_ports.size() >= 2);
+    CHECK(seen_ports.size() >= 2);
 
     // ConsistentHash
     rpc::client::HostPool ch_pool(hosts, rpc::client::LoadBalanceStrategy::CONSISTENT_HASH);
     rpc::Address first;
-    assert(ch_pool.chooseHost(first, "user-session-42"));
+    CHECK(ch_pool.chooseHost(first, "user-session-42"));
     for (int i = 0; i < 20; ++i)
     {
         rpc::Address again;
-        assert(ch_pool.chooseHost(again, "user-session-42"));
-        assert(again == first);
+        CHECK(ch_pool.chooseHost(again, "user-session-42"));
+        CHECK(again == first);
     }
     std::cout << "  PASSED" << std::endl;
 }
@@ -109,9 +119,9 @@ static void testTimeoutAndWorkerPool()
         auto t0 = Clock::now();
         bool ok = client.call("SlowAdd", params, result);
         auto elapsed_ms = std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - t0).count();
-        assert(!ok);
-        assert(elapsed_ms >= 130 && elapsed_ms < 450);
-        assert(client.pendingCallCount() == 0);
+        CHECK(!ok);
+        CHECK(elapsed_ms >= 130 && elapsed_ms < 450);
+        CHECK(client.pendingCallCount() == 0);
         std::cout << "  Timeout triggered cleanly in " << elapsed_ms << " ms (pending=0)" << std::endl;
     }
 
@@ -127,16 +137,16 @@ static void testTimeoutAndWorkerPool()
             params["num1"] = i;
             params["num2"] = 100;
             params["sleep_ms"] = 200;
-            assert(client.call("SlowAdd", params, futures[i]));
+            CHECK(client.call("SlowAdd", params, futures[i]));
         }
         for (int i = 0; i < 4; ++i)
         {
             Json::Value res = futures[i].get();
-            assert(res.asInt() == 100 + i);
+            CHECK(res.asInt() == 100 + i);
         }
         auto elapsed_ms = std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - t0).count();
-        assert(elapsed_ms < 500);
-        assert(client.pendingCallCount() == 0);
+        CHECK(elapsed_ms < 500);
+        CHECK(client.pendingCallCount() == 0);
         std::cout << "  4 concurrent 200ms RPCs finished in " << elapsed_ms << " ms via worker ThreadPool" << std::endl;
     }
 
@@ -178,9 +188,9 @@ static void testDisconnectCleanup()
     auto elapsed_ms = std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - t0).count();
     killer.join();
 
-    assert(!ok);
-    assert(elapsed_ms < 1000);
-    assert(client.pendingCallCount() == 0);
+    CHECK(!ok);
+    CHECK(elapsed_ms < 1000);
+    CHECK(client.pendingCallCount() == 0);
     std::cout << "  Pending call woken up on disconnect in " << elapsed_ms << " ms (pending=0)" << std::endl;
     std::cout << "  PASSED" << std::endl;
 }
@@ -219,9 +229,9 @@ static void testFailoverRetry()
         client.setMaxRetries(2);
 
         Json::Value params(Json::objectValue), res1, res2;
-        assert(client.call("WhoAmI", params, res1));
-        assert(client.call("WhoAmI", params, res2));
-        assert(res1.asString() != res2.asString());
+        CHECK(client.call("WhoAmI", params, res1));
+        CHECK(client.call("WhoAmI", params, res2));
+        CHECK(res1.asString() != res2.asString());
 
         // Kill node1 and immediately issue calls; retry + offline notification should route to node2.
         killAndReap(node1);
@@ -229,8 +239,8 @@ static void testFailoverRetry()
         for (int i = 0; i < 4; ++i)
         {
             Json::Value res;
-            assert(client.call("WhoAmI", params, res));
-            assert(res.asString() == "node2");
+            CHECK(client.call("WhoAmI", params, res));
+            CHECK(res.asString() == "node2");
         }
     }
 

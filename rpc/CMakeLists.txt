@@ -11,7 +11,32 @@ find_package(Threads REQUIRED)
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(JSONCPP REQUIRED jsoncpp)
 
-# Muduo search paths (supports /usr/local or custom -DMUDUO_ROOT=...)
+# Transport backend selection: pulsenet (default when ../pulsenet exists) or muduo
+set(RPC_TRANSPORT "pulsenet" CACHE STRING "Default RPC transport backend (pulsenet or muduo)")
+
+# --- 1. PulseNet backend (in-repo self-built Reactor library) ---
+set(PULSENET_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../pulsenet" CACHE PATH "Path to PulseNet directory")
+set(RPC_HAS_PULSENET OFF)
+if(EXISTS "${PULSENET_DIR}/CMakeLists.txt")
+    set(PULSENET_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+    set(PULSENET_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+    add_subdirectory("${PULSENET_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/pulsenet_build")
+    set(RPC_HAS_PULSENET ON)
+
+    add_library(rpc_core_pulsenet INTERFACE)
+    target_compile_definitions(rpc_core_pulsenet INTERFACE RPC_USE_PULSENET)
+    target_include_directories(rpc_core_pulsenet INTERFACE
+        ${CMAKE_CURRENT_SOURCE_DIR}/include
+        ${JSONCPP_INCLUDE_DIRS}
+    )
+    target_link_libraries(rpc_core_pulsenet INTERFACE
+        pulsenet
+        ${JSONCPP_LIBRARIES}
+        Threads::Threads
+    )
+endif()
+
+# --- 2. Muduo backend (optional when PulseNet is available, required if RPC_TRANSPORT=muduo) ---
 set(MUDUO_ROOT "/usr/local" CACHE PATH "Muduo installation prefix")
 find_path(MUDUO_INCLUDE_DIR muduo/net/TcpServer.h
     PATHS ${MUDUO_ROOT}/include /usr/local/include /usr/include
@@ -23,22 +48,37 @@ find_library(MUDUO_BASE_LIB muduo_base
     PATHS ${MUDUO_ROOT}/lib /usr/local/lib /usr/lib
 )
 
-if(NOT MUDUO_INCLUDE_DIR OR NOT MUDUO_NET_LIB OR NOT MUDUO_BASE_LIB)
-    message(FATAL_ERROR "Muduo not found! Install muduo to /usr/local or pass -DMUDUO_ROOT=<path>.")
+set(RPC_HAS_MUDUO OFF)
+if(MUDUO_INCLUDE_DIR AND MUDUO_NET_LIB AND MUDUO_BASE_LIB)
+    set(RPC_HAS_MUDUO ON)
+    add_library(rpc_core_muduo INTERFACE)
+    target_include_directories(rpc_core_muduo INTERFACE
+        ${CMAKE_CURRENT_SOURCE_DIR}/include
+        ${MUDUO_INCLUDE_DIR}
+        ${JSONCPP_INCLUDE_DIRS}
+    )
+    target_link_libraries(rpc_core_muduo INTERFACE
+        ${MUDUO_NET_LIB}
+        ${MUDUO_BASE_LIB}
+        ${JSONCPP_LIBRARIES}
+        Threads::Threads
+    )
 endif()
 
+# --- 3. Select default rpc_core backend ---
 add_library(rpc_core INTERFACE)
-target_include_directories(rpc_core INTERFACE
-    ${CMAKE_CURRENT_SOURCE_DIR}/include
-    ${MUDUO_INCLUDE_DIR}
-    ${JSONCPP_INCLUDE_DIRS}
-)
-target_link_libraries(rpc_core INTERFACE
-    ${MUDUO_NET_LIB}
-    ${MUDUO_BASE_LIB}
-    ${JSONCPP_LIBRARIES}
-    Threads::Threads
-)
+if(RPC_TRANSPORT STREQUAL "pulsenet" AND RPC_HAS_PULSENET)
+    message(STATUS "RPC default transport backend: PulseNet")
+    target_link_libraries(rpc_core INTERFACE rpc_core_pulsenet)
+elseif(RPC_HAS_MUDUO)
+    message(STATUS "RPC default transport backend: Muduo")
+    target_link_libraries(rpc_core INTERFACE rpc_core_muduo)
+elseif(RPC_HAS_PULSENET)
+    message(STATUS "RPC default transport backend: PulseNet (fallback)")
+    target_link_libraries(rpc_core INTERFACE rpc_core_pulsenet)
+else()
+    message(FATAL_ERROR "Neither PulseNet nor Muduo was found!")
+endif()
 
 option(RPC_BUILD_EXAMPLES "Build RPC examples" ON)
 if(RPC_BUILD_EXAMPLES)
@@ -83,6 +123,15 @@ option(RPC_BUILD_BENCHMARKS "Build RPC benchmarks" ON)
 if(RPC_BUILD_BENCHMARKS)
     add_executable(rpc_bench benchmarks/rpc_bench.cpp)
     target_link_libraries(rpc_bench PRIVATE rpc_core)
+
+    if(RPC_HAS_PULSENET)
+        add_executable(rpc_bench_pulsenet benchmarks/rpc_bench.cpp)
+        target_link_libraries(rpc_bench_pulsenet PRIVATE rpc_core_pulsenet)
+    endif()
+    if(RPC_HAS_MUDUO)
+        add_executable(rpc_bench_muduo benchmarks/rpc_bench.cpp)
+        target_link_libraries(rpc_bench_muduo PRIVATE rpc_core_muduo)
+    endif()
 endif()
 
 option(RPC_BUILD_APPS "Build applications on top of RPC" ON)
