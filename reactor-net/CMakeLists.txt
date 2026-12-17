@@ -57,4 +57,7 @@ if(REACTOR_BUILD_TESTS)
 
     add_executable(test_stage4_perf test/test_stage4_perf.cpp)
     target_link_libraries(test_stage4_perf PRIVATE reactor_net)
+
+    add_executable(bench_reactor test/bench_reactor.cpp)
+    target_link_libraries(bench_reactor PRIVATE reactor_net)
 endif()

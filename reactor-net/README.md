@@ -4,7 +4,7 @@
 
 代码依赖 Linux 的 `epoll`、`eventfd`、`timerfd`，在 Linux 上使用 `CMake` + `g++` 编译。
 
-> 文档导航：[架构与流程图](docs/architecture.md) · [核心 Bug 复盘](docs/bugfix-log.md) · [改造留痕与路线图](docs/changelog.md)
+> 文档导航：[架构与流程图](docs/architecture.md) · [核心 Bug 复盘](docs/bugfix-log.md) · [改造留痕与路线图](docs/changelog.md) · [性能压测报告](docs/benchmark.md)
 
 ## 目录结构
 
